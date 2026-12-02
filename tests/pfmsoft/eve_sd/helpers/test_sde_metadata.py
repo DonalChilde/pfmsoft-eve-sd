@@ -139,3 +139,11 @@ class TestLoadSdeMetadataFromZipfile:
         metadata = load_sde_metadata_from_zipfile(zip_path)
         assert metadata.buildNumber == 8888
         assert metadata.variant == SdeVariant.YAML
+
+    def test_rejects_unsafe_yaml_in_zip(self, tmp_path: Path) -> None:
+        """Unsafe YAML tags in archive metadata are rejected."""
+        zip_path = self._make_zip(
+            tmp_path, "_sde.yaml", "sde: !!python/object/apply:os.system ['echo no']"
+        )
+        with pytest.raises(msgspec.DecodeError, match="sde.zip"):
+            load_sde_metadata_from_zipfile(zip_path)

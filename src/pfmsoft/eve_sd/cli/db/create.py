@@ -9,7 +9,6 @@ from time import perf_counter_ns
 from typing import Annotated
 
 import typer
-from pfmsoft.eve_snippets import yaml_io
 from pfmsoft.eve_snippets.sqlite3.connection_helpers import db_connection_manager
 from rich.console import Console
 from rich.progress import (
@@ -27,7 +26,10 @@ from pfmsoft.eve_sd.db.load_datasets import (
     write_sde_records_to_db,
 )
 from pfmsoft.eve_sd.db.models import SerializationFormat
-from pfmsoft.eve_sd.helpers.load_raw_datasets import load_jsonl_as_records
+from pfmsoft.eve_sd.helpers.load_raw_datasets import (
+    load_jsonl_as_records,
+    load_yaml_as_dataset,
+)
 from pfmsoft.eve_sd.helpers.sde_metadata import load_sde_metadata
 from pfmsoft.eve_sd.protocols import KeyedRecord
 
@@ -181,7 +183,7 @@ def _yaml_file_as_records(
     yaml_file: Path,
 ) -> tuple[str, Iterable[KeyedRecord]]:
     dataset_name = yaml_file.stem
-    records_dict = yaml_io.safe_load_path(yaml_file)
+    records_dict = load_yaml_as_dataset(yaml_file)
     records = (
         (record_key, record_value) for record_key, record_value in records_dict.items()
     )

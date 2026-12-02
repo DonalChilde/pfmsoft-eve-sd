@@ -4,11 +4,12 @@ from pathlib import Path
 from typing import Annotated, Any, cast
 
 import typer
-from pfmsoft.eve_snippets import json_io, yaml_io
+from pfmsoft.eve_snippets import json_io
 from pfmsoft.eve_snippets.sqlite3.connection_helpers import db_connection_manager
 from rich.console import Console
 
 from pfmsoft.eve_sd.db.query import DatasetDbQuery
+from pfmsoft.eve_sd.helpers.load_raw_datasets import load_yaml_as_dataset
 from pfmsoft.eve_sd.helpers.sde_metadata import SdeVariant, load_sde_metadata
 
 app = typer.Typer(
@@ -84,7 +85,7 @@ def compare(
                 )
                 file_records = {record["_key"]: record for record in file_records}
             else:
-                file_records = yaml_io.safe_load_path(
+                file_records = load_yaml_as_dataset(
                     from_directory / f"{dataset_name}.yaml"
                 )
             cast(dict[str | int, dict[str | int, Any]], file_records)

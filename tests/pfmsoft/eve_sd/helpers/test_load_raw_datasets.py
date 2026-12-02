@@ -3,8 +3,8 @@
 import json
 from pathlib import Path
 
+import msgspec
 import pytest
-import yaml
 
 from pfmsoft.eve_sd.helpers.load_raw_datasets import (
     load_json_as_dataset,
@@ -124,4 +124,29 @@ class TestLoadYamlAsDataset:
         fp = tmp_path / "list.yaml"
         fp.write_text("- item1\n- item2\n", encoding="utf-8")
         with pytest.raises(ValueError):
+            load_yaml_as_dataset(fp)
+
+    def test_preserves_yaml_keys_scalars_and_aliases(self, tmp_path: Path) -> None:
+        """Nested integer keys, Unicode and YAML scalar types remain intact."""
+        fp = tmp_path / "nested.yaml"
+        fp.write_text(
+            "1:\n  nested: &shared {2: café, '2': yes, empty: null}\n  copy: *shared\n",
+            encoding="utf-8",
+        )
+        record = load_yaml_as_dataset(fp)[1]
+        assert record["nested"] == {2: "café", "2": True, "empty": None}
+        assert record["copy"] == record["nested"]
+        assert type(next(iter(record["nested"]))) is int
+
+    @pytest.mark.parametrize(
+        "content",
+        ["bad: [unterminated", "bad: !!python/object/apply:os.system ['echo no']"],
+    )
+    def test_rejects_malformed_or_unsafe_yaml(
+        self, tmp_path: Path, content: str
+    ) -> None:
+        """Malformed input and Python object tags fail safe YAML decoding."""
+        fp = tmp_path / "bad.yaml"
+        fp.write_text(content, encoding="utf-8")
+        with pytest.raises(msgspec.DecodeError, match="bad.yaml"):
             load_yaml_as_dataset(fp)

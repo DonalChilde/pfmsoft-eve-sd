@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import msgspec
-from pfmsoft.eve_snippets import json_io, yaml_io
+from pfmsoft.eve_snippets import json_io
 
 from pfmsoft.eve_sd.helpers.load_raw_datasets import (
     load_jsonl_as_dataset,
@@ -144,7 +144,12 @@ def load_sde_metadata_from_zipfile(sde_zip_file: Path) -> SdeMetadata:
                 return msgspec.convert(values, type=SdeMetadata, strict=False)
         else:
             with zip_ref.open("_sde.yaml") as f:
-                sde_info = yaml_io.safe_load_IO(f)
+                try:
+                    sde_info = msgspec.yaml.decode(f.read())
+                except msgspec.DecodeError as exc:
+                    raise msgspec.DecodeError(
+                        f"Failed to decode _sde.yaml in '{sde_zip_file}': {exc}"
+                    ) from exc
                 sde_info = sde_info["sde"]
                 values: dict[str, Any] = {
                     "buildNumber": sde_info["buildNumber"],

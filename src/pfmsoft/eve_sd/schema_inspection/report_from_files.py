@@ -3,8 +3,9 @@
 from collections.abc import Iterable
 from pathlib import Path
 
-from pfmsoft.eve_snippets import json_io, yaml_io
+from pfmsoft.eve_snippets import json_io
 
+from pfmsoft.eve_sd.helpers.load_raw_datasets import load_yaml_as_dataset
 from pfmsoft.eve_sd.helpers.sde_metadata import load_sde_metadata
 from pfmsoft.eve_sd.schema_inspection.inspect import DatasetInput, build_schema_report
 from pfmsoft.eve_sd.schema_inspection.models import SchemaReport
@@ -36,7 +37,7 @@ def get_yaml_schema_report(sde_directory: Path) -> SchemaReport:
 
     def dataset_input_generator() -> Iterable[DatasetInput]:
         for dataset_file in sde_directory.glob("*.yaml"):
-            data = yaml_io.safe_load_path(dataset_file)
+            data = load_yaml_as_dataset(dataset_file)
             yield DatasetInput(
                 dataset_name=dataset_file.stem,
                 dataset_data=data,

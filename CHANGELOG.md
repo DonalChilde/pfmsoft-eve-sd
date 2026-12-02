@@ -16,6 +16,8 @@
 - Metadata and report validation now use msgspec. Invalid data raises
   `msgspec.ValidationError` (a `ValueError`) instead of Pydantic's validation
   error; settings continue to use pydantic-settings.
+- SDE dataset and archive metadata YAML decoding now use msgspec. Invalid YAML
+  raises `msgspec.DecodeError` instead of a PyYAML exception.
 
 ## 0.0.0 - 2025-11-09
 

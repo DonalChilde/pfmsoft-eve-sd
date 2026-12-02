@@ -33,6 +33,26 @@ Re-run searches for imports, wrappers, format names and format-dispatch branches
 before implementation; this inventory is a starting point, not an exhaustive
 public API assessment.
 
+## Compatibility spike (Python 3.15.2, msgspec 0.22.0)
+
+- All 60 bundled YAML fixtures decoded with the existing loader and msgspec to
+  matching values and types. Their 176 records and the 167 bundled JSONL
+  records round-tripped through MessagePack with matching nested values and
+  types.
+- All 675,873 records in the locally available YAML build 3466501 (102 files)
+  round-tripped through MessagePack with matching nested values and types.
+  This checked msgspec-decoded records, not end-to-end SQLite behavior.
+- All 679,095 records in local JSONL build 3772124 (102 files) decoded to
+  matching values and types with the existing parser and msgspec. Each record
+  also round-tripped through msgspec JSON and MessagePack, including exact
+  floating-point bits. This is a different build from the YAML data; no
+  cross-build comparison was performed.
+- End-to-end database verification remains outstanding. These results do not
+  establish compatibility with every future SDE value or Python type.
+- Raw YAML dataset loading, its DB creation/schema/compare callers, and ZIP
+  metadata decoding now use msgspec. Other YAML I/O and database format changes
+  remain to be implemented.
+
 ## Design and compatibility decisions
 
 ### YAML and JSON
