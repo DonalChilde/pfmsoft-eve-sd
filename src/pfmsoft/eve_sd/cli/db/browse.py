@@ -10,6 +10,7 @@ from pfmsoft.eve_snippets import yaml_io
 from rich.console import Console
 
 from pfmsoft.eve_sd import EveSdDbQueryManager
+from pfmsoft.eve_sd.protocols import Record
 
 app = typer.Typer(no_args_is_help=True, help="Browse records in an SDE database.")
 
@@ -22,8 +23,8 @@ def _page_slice(items: Sequence[Any], *, page: int, page_size: int) -> list[Any]
 
 
 def _page_mapping_from_records(
-    records: Sequence[tuple[str | int, dict[str | int, Any]]],
-) -> dict[str | int, dict[str | int, Any]]:
+    records: Sequence[tuple[str | int, Record]],
+) -> dict[str | int, Record]:
     """Convert record tuples into a mapping suitable for YAML output."""
     return {record_key: record for record_key, record in records}
 
@@ -36,7 +37,7 @@ def _fetch_page_records(
     page: int,
     page_size: int,
     record_keys: list[str] | None = None,
-) -> list[tuple[str | int, dict[str | int, Any]]]:
+) -> list[tuple[str | int, Record]]:
     """Fetch a single page of records for a dataset."""
     if record_keys:
         parsed_record_keys = _parse_record_keys(key_type, record_keys)

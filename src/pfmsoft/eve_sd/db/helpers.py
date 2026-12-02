@@ -310,15 +310,13 @@ def query_int_records(
         ValueError: If ``serialization_format`` is not supported.
     """
     match serialization_format:
-        case db_models.SerializationFormat.YAML:
-            record_class = db_models.DatasetRecordIntYaml
         case db_models.SerializationFormat.JSON:
             record_class = db_models.DatasetRecordIntJson
-        case db_models.SerializationFormat.PICKLE:
-            record_class = db_models.DatasetRecordIntPickle
+        case db_models.SerializationFormat.MSGPACK:
+            record_class = db_models.DatasetRecordIntMsgpack
         case _:
             raise ValueError(
-                f"Unsupported serialization format: {serialization_format}. Must be one of 'yaml', 'json', or 'pickle'."
+                f"Unsupported serialization format: {serialization_format}. Must be 'json' or 'msgpack'."
             )
     if record_keys is None:
         with connection:
@@ -411,15 +409,13 @@ def query_int_records_page(
         ValueError: If ``serialization_format`` is not supported.
     """
     match serialization_format:
-        case db_models.SerializationFormat.YAML:
-            record_class = db_models.DatasetRecordIntYaml
         case db_models.SerializationFormat.JSON:
             record_class = db_models.DatasetRecordIntJson
-        case db_models.SerializationFormat.PICKLE:
-            record_class = db_models.DatasetRecordIntPickle
+        case db_models.SerializationFormat.MSGPACK:
+            record_class = db_models.DatasetRecordIntMsgpack
         case _:
             raise ValueError(
-                f"Unsupported serialization format: {serialization_format}. Must be one of 'yaml', 'json', or 'pickle'."
+                f"Unsupported serialization format: {serialization_format}. Must be 'json' or 'msgpack'."
             )
     with connection:
         cursor = connection.execute(
@@ -468,15 +464,13 @@ def query_str_records(
         ValueError: If ``serialization_format`` is not supported.
     """
     match serialization_format:
-        case db_models.SerializationFormat.YAML:
-            record_class = db_models.DatasetRecordStrYaml
         case db_models.SerializationFormat.JSON:
             record_class = db_models.DatasetRecordStrJson
-        case db_models.SerializationFormat.PICKLE:
-            record_class = db_models.DatasetRecordStrPickle
+        case db_models.SerializationFormat.MSGPACK:
+            record_class = db_models.DatasetRecordStrMsgpack
         case _:
             raise ValueError(
-                f"Unsupported serialization format: {serialization_format}. Must be one of 'yaml', 'json', or 'pickle'."
+                f"Unsupported serialization format: {serialization_format}. Must be 'json' or 'msgpack'."
             )
     if record_keys is None:
         with connection:
@@ -569,15 +563,13 @@ def query_str_records_page(
         ValueError: If ``serialization_format`` is not supported.
     """
     match serialization_format:
-        case db_models.SerializationFormat.YAML:
-            record_class = db_models.DatasetRecordStrYaml
         case db_models.SerializationFormat.JSON:
             record_class = db_models.DatasetRecordStrJson
-        case db_models.SerializationFormat.PICKLE:
-            record_class = db_models.DatasetRecordStrPickle
+        case db_models.SerializationFormat.MSGPACK:
+            record_class = db_models.DatasetRecordStrMsgpack
         case _:
             raise ValueError(
-                f"Unsupported serialization format: {serialization_format}. Must be one of 'yaml', 'json', or 'pickle'."
+                f"Unsupported serialization format: {serialization_format}. Must be 'json' or 'msgpack'."
             )
     with connection:
         cursor = connection.execute(

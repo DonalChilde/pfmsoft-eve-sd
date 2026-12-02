@@ -22,6 +22,7 @@ from rich.progress import (
 from pfmsoft.eve_sd.db.helpers import load_table_definitions, write_key_types
 from pfmsoft.eve_sd.db.load_datasets import (
     get_key_type_from_records,
+    validate_serialization_format,
     write_db_metadata,
     write_sde_records_to_db,
 )
@@ -30,7 +31,7 @@ from pfmsoft.eve_sd.helpers.load_raw_datasets import (
     load_jsonl_as_records,
     load_yaml_as_dataset,
 )
-from pfmsoft.eve_sd.helpers.sde_metadata import load_sde_metadata
+from pfmsoft.eve_sd.helpers.sde_metadata import SdeVariant, load_sde_metadata
 from pfmsoft.eve_sd.protocols import KeyedRecord
 
 logger = logging.getLogger(__name__)
@@ -74,7 +75,7 @@ def create(
             "--serialization-format",
             help="The serialization format to use for storing records in the database. "
             "If not provided, the serialization format will be determined based on the "
-            "SDE variant. JSONL will be `json` and YAML will be `pickle`.",
+            "SDE variant. JSONL defaults to `json` and YAML to `msgpack`.",
             case_sensitive=False,
             show_default=True,
         ),
@@ -101,6 +102,16 @@ def create(
     else:
         messenger = Console(stderr=True)
     sde_metadata = load_sde_metadata(from_directory)
+    if serialization_format is None:
+        serialization_format = (
+            SerializationFormat.MSGPACK
+            if sde_metadata.variant == SdeVariant.YAML
+            else SerializationFormat.JSON
+        )
+    try:
+        validate_serialization_format(sde_metadata.variant, serialization_format)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--serialization-format") from exc
 
     messenger.print(f"[bold green]Found SDE metadata: {sde_metadata}[/bold green]")
     if file_name is None:
@@ -112,6 +123,19 @@ def create(
             f"[bold red]Error:[/bold red] Database file {db_path} already exists. Use --overwrite to overwrite it."
         )
         raise typer.Exit(code=1)
+    if db_path.exists():
+        with sqlite3.connect(db_path) as existing:
+            has_settings = existing.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'DatabaseSettings'"
+            ).fetchone()
+            if has_settings:
+                row = existing.execute(
+                    "SELECT serialization_format FROM DatabaseSettings WHERE row_id = 1"
+                ).fetchone()
+                if row and row[0] != serialization_format.value:
+                    raise typer.BadParameter(
+                        f"Existing database uses '{row[0]}'; create a new database instead of overwriting it with '{serialization_format.value}'."
+                    )
     db_path.parent.mkdir(parents=True, exist_ok=True)
     table_definitions = load_table_definitions()
     with db_connection_manager(
@@ -120,8 +144,6 @@ def create(
         start_time_ns = perf_counter_ns()
         match sde_metadata.variant:
             case "jsonl":
-                if serialization_format is None:
-                    serialization_format = SerializationFormat.JSON
                 files = list(from_directory.glob("*.jsonl"))
                 results = _load_jsonl_files_to_db(
                     jsonl_files=files,
@@ -130,8 +152,6 @@ def create(
                     messenger=messenger,
                 )
             case "yaml":
-                if serialization_format is None:
-                    serialization_format = SerializationFormat.PICKLE
                 results = _load_yaml_files_to_db(
                     yaml_files=list(from_directory.glob("*.yaml")),
                     connection=connection,
@@ -195,6 +215,7 @@ def _load_records_to_db(
     records: Iterable[KeyedRecord],
     connection: sqlite3.Connection,
     serialization_format: SerializationFormat,
+    source_variant: SdeVariant,
 ) -> DatasetImportResult:
     key_type, records = get_key_type_from_records(
         records=records, dataset_name=dataset_name
@@ -205,6 +226,7 @@ def _load_records_to_db(
         records=records,
         key_type=key_type,
         serialization_format=serialization_format,
+        source_variant=source_variant,
     )
     return DatasetImportResult(
         dataset_name=dataset_name, record_count=count, key_type=key_type
@@ -246,6 +268,7 @@ def _load_jsonl_files_to_db(
                 records=records,
                 connection=connection,
                 serialization_format=serialization_format,
+                source_variant=SdeVariant.JSONL,
             )
             progress.update(task, advance=size)
             results.append(result)
@@ -287,6 +310,7 @@ def _load_yaml_files_to_db(
                 records=records,
                 connection=connection,
                 serialization_format=serialization_format,
+                source_variant=SdeVariant.YAML,
             )
             progress.update(task, advance=size)
             results.append(result)

@@ -78,7 +78,10 @@ Defaults:
 - If `--file-name` is omitted, a name based on build and variant is generated.
 - If `--serialization-format` is omitted, the app chooses:
   - `json` for JSONL source data
-  - `pickle` for YAML source data
+  - `msgpack` for YAML source data
+
+JSONL sources support `json` and `msgpack`; YAML sources support `msgpack` only.
+Existing databases using `pickle` or `yaml` must be rebuilt from the source SDE.
 
 ### 5. Browse the Database in the CLI
 

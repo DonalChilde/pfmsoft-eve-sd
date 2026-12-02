@@ -13,11 +13,15 @@
 
 ### Changed
 
+- Database records now support JSON and MessagePack only. YAML imports default
+  to MessagePack; YAML and pickle databases must be rebuilt from the source SDE.
 - Metadata and report validation now use msgspec. Invalid data raises
   `msgspec.ValidationError` (a `ValueError`) instead of Pydantic's validation
   error; settings continue to use pydantic-settings.
 - SDE dataset and archive metadata YAML decoding now use msgspec. Invalid YAML
   raises `msgspec.DecodeError` instead of a PyYAML exception.
+- YAML-to-JSON export and the development fixture loader now use the same
+  msgspec-based YAML file decoder.
 
 ## 0.0.0 - 2025-11-09
 

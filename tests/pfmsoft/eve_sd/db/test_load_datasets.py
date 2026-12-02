@@ -80,13 +80,13 @@ class TestWriteDbMetadata:
         write_db_metadata(
             rw_connection,
             sde_metadata=sample_metadata,
-            serialization_format=SerializationFormat.YAML,
+            serialization_format=SerializationFormat.MSGPACK,
         )
         row = rw_connection.execute(
             "SELECT serialization_format FROM DatabaseSettings"
         ).fetchone()
         assert row is not None
-        assert row[0] == "yaml"
+        assert row[0] == "msgpack"
 
 
 class TestWriteSdeRecordsToDb:
@@ -104,6 +104,7 @@ class TestWriteSdeRecordsToDb:
             key_type="int",
             dataset_name="agents",
             serialization_format=SerializationFormat.JSON,
+            source_variant=SdeVariant.JSONL,
         )
         assert count == 3
 
@@ -119,38 +120,41 @@ class TestWriteSdeRecordsToDb:
             key_type="str",
             dataset_name="sde_info",
             serialization_format=SerializationFormat.JSON,
+            source_variant=SdeVariant.JSONL,
         )
         assert count == 2
 
-    def test_writes_int_keyed_records_yaml(
+    def test_writes_int_keyed_records_msgpack(
         self,
         rw_connection: sqlite3.Connection,
         sample_int_records: list[tuple[int, dict]],
     ) -> None:
-        """Integer-keyed records are stored correctly with YAML format."""
+        """Integer-keyed records are stored correctly with MessagePack."""
         count = write_sde_records_to_db(
             rw_connection,
             records=iter(sample_int_records),
             key_type="int",
-            dataset_name="agents_yaml",
-            serialization_format=SerializationFormat.YAML,
+            dataset_name="agents_msgpack",
+            serialization_format=SerializationFormat.MSGPACK,
+            source_variant=SdeVariant.YAML,
         )
         assert count == 3
 
-    def test_writes_int_keyed_records_pickle(
+    def test_writes_str_keyed_records_msgpack(
         self,
         rw_connection: sqlite3.Connection,
-        sample_int_records: list[tuple[int, dict]],
+        sample_str_records: list[tuple[str, dict]],
     ) -> None:
-        """Integer-keyed records are stored correctly with Pickle format."""
+        """String-keyed records are stored correctly with MessagePack."""
         count = write_sde_records_to_db(
             rw_connection,
-            records=iter(sample_int_records),
-            key_type="int",
-            dataset_name="agents_pickle",
-            serialization_format=SerializationFormat.PICKLE,
+            records=iter(sample_str_records),
+            key_type="str",
+            dataset_name="agents_msgpack",
+            serialization_format=SerializationFormat.MSGPACK,
+            source_variant=SdeVariant.JSONL,
         )
-        assert count == 3
+        assert count == 2
 
     def test_key_type_metadata_is_recorded(
         self,
@@ -164,6 +168,7 @@ class TestWriteSdeRecordsToDb:
             key_type="int",
             dataset_name="cats",
             serialization_format=SerializationFormat.JSON,
+            source_variant=SdeVariant.JSONL,
         )
         key_types = query_key_types(rw_connection)
         assert key_types.get("cats") == "int"
@@ -180,4 +185,5 @@ class TestWriteSdeRecordsToDb:
                 key_type="int",
                 dataset_name="bad",
                 serialization_format="unsupported",  # type: ignore[arg-type]
+                source_variant=SdeVariant.JSONL,
             )

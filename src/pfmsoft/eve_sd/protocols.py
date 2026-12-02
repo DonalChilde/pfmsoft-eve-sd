@@ -7,8 +7,8 @@ if TYPE_CHECKING:
     from pfmsoft.eve_sd.db.models import SerializationFormat
     from pfmsoft.eve_sd.helpers.sde_metadata import SdeMetadata
 
-type Record = dict[str | int, Any]
-"""Type alias for a record from an EVE SDE dataset."""
+type Record = dict[str | int, Any] | list[Any]
+"""A mapping or list record from an EVE SDE dataset."""
 type IntKeyedRecord = tuple[int, Record]
 """Type alias for a record from an EVE SDE dataset with an integer key."""
 type StrKeyedRecord = tuple[str, Record]

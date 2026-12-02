@@ -83,19 +83,25 @@ def load_sde_metadata(input_path: Path) -> SdeMetadata:
 
     if sde_info_path_jsonl.exists():
         sde_dataset = load_jsonl_as_dataset(sde_info_path_jsonl)
+        info = sde_dataset["sde"]
+        if not isinstance(info, dict):
+            raise ValueError(f"Expected metadata mapping in '{sde_info_path_jsonl}'.")
 
         values: dict[str, Any] = {
-            "buildNumber": sde_dataset["sde"]["buildNumber"],
-            "releaseDate": sde_dataset["sde"]["releaseDate"],
+            "buildNumber": info["buildNumber"],
+            "releaseDate": info["releaseDate"],
             "variant": SdeVariant.JSONL,
             "source_media": SourceMedia.JSONL,
         }
         return msgspec.convert(values, type=SdeMetadata, strict=False)
     elif sde_info_path_yaml.exists():
         sde_dataset = load_yaml_as_dataset(sde_info_path_yaml)
+        info = sde_dataset["sde"]
+        if not isinstance(info, dict):
+            raise ValueError(f"Expected metadata mapping in '{sde_info_path_yaml}'.")
         values: dict[str, Any] = {
-            "buildNumber": sde_dataset["sde"]["buildNumber"],
-            "releaseDate": sde_dataset["sde"]["releaseDate"],
+            "buildNumber": info["buildNumber"],
+            "releaseDate": info["releaseDate"],
             "variant": SdeVariant.YAML,
             "source_media": SourceMedia.YAML,
         }

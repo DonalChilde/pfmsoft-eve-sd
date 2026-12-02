@@ -55,6 +55,7 @@ class DatasetDbQuery:
         Returns:
             Mapping of dataset name to key type (``"int"`` or ``"str"``).
         """
+        _ = self.serialization_format
         if self._dataset_key_types is None:
             self._dataset_key_types = query_key_types(connection=self.connection)
         return self._dataset_key_types
@@ -75,6 +76,10 @@ class DatasetDbQuery:
             )
             row = cursor.fetchone()
             if row is not None:
+                if row["serialization_format"] in {"yaml", "pickle"}:
+                    raise ValueError(
+                        f"Database format '{row['serialization_format']}' is no longer supported; rebuild the database from the original SDE."
+                    )
                 self._serialization_format = db_models.SerializationFormat(
                     row["serialization_format"]
                 )
@@ -95,6 +100,7 @@ class DatasetDbQuery:
         Raises:
             ValueError: If the SDE metadata is not found in the database.
         """
+        _ = self.serialization_format
         sde_metadata = query_sde_metadata(connection=self.connection)
         if sde_metadata is None:
             raise ValueError(

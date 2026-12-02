@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import msgspec
 from pfmsoft.eve_snippets import json_io
@@ -66,6 +66,16 @@ def load_json_as_dataset(json_path: Path) -> Dataset:
     return dataset_dict
 
 
+def load_yaml_file(yaml_path: Path) -> object:
+    """Decode a YAML file, including its path in any decoding error."""
+    try:
+        return msgspec.yaml.decode(yaml_path.read_bytes())
+    except msgspec.DecodeError as exc:
+        raise msgspec.DecodeError(
+            f"Failed to decode YAML file '{yaml_path}': {exc}"
+        ) from exc
+
+
 def load_yaml_as_dataset(yaml_path: Path) -> Dataset:
     """Load a YAML file into a dataset mapping.
 
@@ -79,12 +89,7 @@ def load_yaml_as_dataset(yaml_path: Path) -> Dataset:
         ValueError: If the YAML top-level value is not a mapping.
         msgspec.DecodeError: If the YAML is malformed or contains an unsafe tag.
     """
-    try:
-        dataset_dict = msgspec.yaml.decode(yaml_path.read_bytes())
-    except msgspec.DecodeError as exc:
-        raise msgspec.DecodeError(
-            f"Failed to decode YAML file '{yaml_path}': {exc}"
-        ) from exc
+    dataset_dict = load_yaml_file(yaml_path)
     if not isinstance(dataset_dict, dict):
         raise ValueError(
             f"Expected a YAML mapping (dict) in file '{yaml_path}', but got {type(dataset_dict).__name__}."
@@ -121,6 +126,6 @@ def load_jsonl_as_records(
                 f"Expected each JSON object in JSONL file '{jsonl_path}' to contain a '_key' field, but one was missing."
             )
         # The "_key" field can be either a string or an integer, depending on the dataset.
-        json_obj = cast(Record, json_obj)
+        json_obj = cast(dict[str, Any], json_obj)
         key = json_obj["_key"]
         yield (key, json_obj)

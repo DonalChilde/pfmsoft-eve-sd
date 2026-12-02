@@ -20,14 +20,14 @@
 
 | Area | Current behavior | Migration targets |
 | --- | --- | --- |
-| Metadata | `RootModel[SdeMetadata]` validates extracted directory/ZIP metadata. | [`sde_metadata.py`](../../src/pfmsoft/eve_sd/helpers/sde_metadata.py); both source variants and ZIP paths. |
-| Reports | Pydantic root models validate/serialize nested dataclasses as JSON strings, including optional indentation. | [`performance/models.py`](../../src/pfmsoft/eve_sd/performance/models.py), [`schema_inspection/models.py`](../../src/pfmsoft/eve_sd/schema_inspection/models.py), and report CLI consumers. |
+| Metadata | msgspec validates extracted directory/ZIP metadata. | [`sde_metadata.py`](../../src/pfmsoft/eve_sd/helpers/sde_metadata.py); both source variants and ZIP paths. |
+| Reports | msgspec validates/serializes nested dataclasses as JSON strings, including optional indentation. | [`performance/models.py`](../../src/pfmsoft/eve_sd/performance/models.py), [`schema_inspection/models.py`](../../src/pfmsoft/eve_sd/schema_inspection/models.py), and report CLI consumers. |
 | Settings | `pydantic-settings` loads the application directory, environment, `.env`, and `.env.dev`; `get_settings` normalizes paths and creates directories. | Keep [`settings.py`](../../src/pfmsoft/eve_sd/settings.py) and its configuration behavior unchanged. |
-| YAML I/O | Most application calls use `eve_snippets.yaml_io`, not direct PyYAML. | Raw dataset and metadata loaders, DB models and creation, schema inspection, browse, compare, export, and fixture-generation CLI commands. |
+| YAML I/O | Application YAML inputs use msgspec; some output paths still use `eve_snippets.yaml_io` for type preservation. | Browse and development fixture output, plus standalone scripts. |
 | JSON/JSONL | `eve_snippets.json_io` handles raw JSON and JSONL, exports, and some reports. | Migrate only where useful and compatible; preserve line-by-line JSONL processing and existing contracts. |
-| SQLite records | [`db/models.py`](../../src/pfmsoft/eve_sd/db/models.py) supports YAML, JSON, and pickle for int- and str-keyed records. `DatabaseSettings` records one format for the database; query helpers dispatch by format. | [`db/load_datasets.py`](../../src/pfmsoft/eve_sd/db/load_datasets.py), [`db/helpers.py`](../../src/pfmsoft/eve_sd/db/helpers.py), [`db/query.py`](../../src/pfmsoft/eve_sd/db/query.py), and DB create/browse commands. |
-| Defaults | DB creation defaults to JSON for JSONL and pickle for YAML. | [`cli/db/create.py`](../../src/pfmsoft/eve_sd/cli/db/create.py), CLI help and [`README.md`](../../README.md). |
-| Tests and scripts | Tests directly import `yaml`; `scripts/dev/generate_yaml_test_data.py` and `scripts/dev/yaml_json_roundtrip.py` use PyYAML, and the latter also uses Pydantic and references old model imports. | Update active tests and scripts; assess the old round-trip script separately rather than silently dropping it. |
+| SQLite records | [`db/models.py`](../../src/pfmsoft/eve_sd/db/models.py) supports JSON and MessagePack for int- and str-keyed records. `DatabaseSettings` records one format for the database. | [`db/load_datasets.py`](../../src/pfmsoft/eve_sd/db/load_datasets.py), [`db/helpers.py`](../../src/pfmsoft/eve_sd/db/helpers.py), [`db/query.py`](../../src/pfmsoft/eve_sd/db/query.py), and DB create/browse commands. |
+| Defaults | DB creation defaults to JSON for JSONL and MessagePack for YAML. | [`cli/db/create.py`](../../src/pfmsoft/eve_sd/cli/db/create.py), CLI help and [`README.md`](../../README.md). |
+| Scripts | `scripts/dev/generate_yaml_test_data.py` and `scripts/dev/yaml_json_roundtrip.py` use PyYAML; the latter also uses Pydantic and references old model imports. | Assess these standalone scripts separately; preserve YAML output semantics. |
 
 Re-run searches for imports, wrappers, format names and format-dispatch branches
 before implementation; this inventory is a starting point, not an exhaustive
@@ -47,11 +47,20 @@ public API assessment.
   also round-tripped through msgspec JSON and MessagePack, including exact
   floating-point bits. This is a different build from the YAML data; no
   cross-build comparison was performed.
-- End-to-end database verification remains outstanding. These results do not
-  establish compatibility with every future SDE value or Python type.
+- In-memory SQLite write/query checks covered the YAML build in two runs
+  (86 mapping-record files, then 16 remaining files after adding list-record
+  support), and all 102 JSONL files with MessagePack. The second JSONL run
+  read 679,095 records; the remaining YAML files contained 98,089 records.
+  CLI-created on-disk databases were also tested with small fixtures. These
+  checks do not establish compatibility with every future SDE value or type.
 - Raw YAML dataset loading, its DB creation/schema/compare callers, and ZIP
-  metadata decoding now use msgspec. Other YAML I/O and database format changes
-  remain to be implemented.
+  metadata decoding now use msgspec. YAML export and development fixture
+  loading share the same decoder.
+- msgspec 0.22.0 YAML encoding changes `bytes` to base64 strings and sets to
+  lists, unlike the existing safe YAML encoder. Keep the existing encoder for
+  YAML output outside the database; do not silently change those values.
+  Database records now support JSON or MessagePack; YAML and pickle databases
+  are rejected with rebuild guidance.
 
 ## Design and compatibility decisions
 
@@ -107,13 +116,14 @@ suitable:
 
 | SDE source | Allowed record formats | Default |
 | --- | --- | --- |
-| YAML | `msgpack`; retain `yaml` as an option unless a further simplification is approved | `msgpack` |
+| YAML | `msgpack` | `msgpack` |
 | JSONL | `json` or `msgpack` | `json` |
 
 `json` means UTF-8 JSON bytes stored in the SQLite record BLOB, not a separate
 binary JSON encoding. Reject `json` for YAML sources even if a particular
 dataset appears safe: integer keys and other types may be lost. Reject `yaml`
-for JSONL sources under this policy. Validate the combination at both CLI and
+for either source; YAML is no longer a database format. Validate the
+combination at both CLI and
 programmatic database-creation boundaries, before writing records or leaving a
 partially populated database; report the source and supported formats. Keep
 source variant and storage format as separate metadata fields, but enforce
@@ -124,25 +134,24 @@ Record the selected format in `DatabaseSettings` and update all read/write,
 pagination, CLI option/help, error and protocol paths. Do not silently label
 old bytes as MessagePack.
 
-Once MessagePack is approved, reject existing pickle databases with a clear
-rebuild-from-original-SDE message; never automatically unpickle or overwrite
-them. Removal of pickle support is an accepted breaking change. If conversion
+Reject existing pickle and YAML databases with a clear rebuild-from-original-SDE
+message; never automatically unpickle or overwrite them. Their removal is an
+accepted breaking change. If conversion
 of trusted legacy databases is later required, separately design and approve
 an explicit opt-in offline tool, warning that pickle loading can execute code
 and requiring a backup and verified output.
 
-Confirm whether existing JSON/YAML databases remain readable with the selected
-msgspec version, including legacy JSON databases created from YAML sources.
-Decide their read compatibility separately from the prohibition on creating
-new YAML-source/JSON databases; do not imply that previously lost types can be
-recovered. Define compatibility with older application versions and do not
-silently fall back on unknown or corrupt formats.
+Keep existing JSON databases readable, including those created from YAML
+sources; do not imply that previously lost types can be recovered. The
+prohibition on YAML-source/JSON applies to new databases. Define compatibility
+with older application versions and do not silently fall back on unknown or
+corrupt formats.
 
 ## Implementation sequence
 
 1. **Baseline and decisions.** Inventory public consumers and active scripts;
-   capture existing behavior and run focused baseline tests. Confirm the
-   remaining legacy JSON/YAML read policy and any further breaking changes.
+   capture existing behavior and run focused baseline tests. Confirm any
+   further breaking changes.
    Gather representative YAML and JSONL inputs, including both key types and
    nested integer-keyed mappings.
 2. **Compatibility spike.** With approved dependencies, compare current and
@@ -186,10 +195,10 @@ silently fall back on unknown or corrupt formats.
 - [ ] Database: int/str record keys and nested mixed keys for each supported
   format, metadata, counts, single/multiple/page queries, CLI create/browse,
   corrupt payloads and unknown formats. Test each source/format combination
-  and default, rejecting YAML/JSON and JSONL/YAML at both creation boundaries
-  without partial writes. Verify old JSON/YAML behavior according to the
-  chosen read policy and reject legacy pickle with rebuild guidance. Reject
-  unsupported data explicitly rather than silently changing it.
+  and default, rejecting YAML/JSON and YAML storage at creation boundaries
+  without partial writes. Verify old JSON remains readable and reject legacy
+  YAML and pickle with rebuild guidance. Reject unsupported data explicitly
+  rather than silently changing it.
 - [ ] Full representative YAML and JSONL datasets: compare source and queried
   values/types recursively, record counts, metadata and key types; include
   MessagePack integer limits and observed special types. Document any
