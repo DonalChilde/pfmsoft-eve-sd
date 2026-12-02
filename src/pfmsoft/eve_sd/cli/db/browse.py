@@ -6,10 +6,10 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import typer
-from pfmsoft.eve_snippets import yaml_io
 from rich.console import Console
 
 from pfmsoft.eve_sd import EveSdDbQueryManager
+from pfmsoft.eve_sd.helpers.serialization import encode_yaml
 from pfmsoft.eve_sd.protocols import Record
 
 app = typer.Typer(no_args_is_help=True, help="Browse records in an SDE database.")
@@ -171,7 +171,7 @@ def browse(
                     "key_type": manager.query.dataset_key_types[current_dataset_name],
                 }
             stdout.print(
-                yaml_io.safe_dump_str(dataset_summary, sort_keys=False).rstrip()
+                encode_yaml(dataset_summary, context="dataset summary").rstrip()
             )
             return
 
@@ -199,7 +199,7 @@ def browse(
             messenger.print(
                 f"[bold blue]{dataset_name}[/bold blue] page {current_page} with {len(page_mapping)} of {total_records} records"
             )
-            stdout.print(yaml_io.safe_dump_str(page_mapping, sort_keys=False).rstrip())
+            stdout.print(encode_yaml(page_mapping, context=dataset_name).rstrip())
             return
 
         while True:
@@ -214,7 +214,7 @@ def browse(
             messenger.print(
                 f"[bold blue]{dataset_name}[/bold blue] page {current_page}/{page_count} with {len(page_mapping)} of {total_records} records"
             )
-            stdout.print(yaml_io.safe_dump_str(page_mapping, sort_keys=False).rstrip())
+            stdout.print(encode_yaml(page_mapping, context=dataset_name).rstrip())
             if current_page >= page_count or not interactive_mode:
                 return
             response = typer.prompt(

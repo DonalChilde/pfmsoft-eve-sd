@@ -114,6 +114,9 @@ Fetch specific records:
 eve-sd db browse --from ./db/sde_3419624.db --dataset types --record-key 34 --record-key 35
 ```
 
+Browse output is YAML. If binary values, sets or tuples are encountered, a
+warning is printed to stderr: YAML output converts them to strings or lists.
+
 ## Changelog Commands
 
 Fetch data changelog:

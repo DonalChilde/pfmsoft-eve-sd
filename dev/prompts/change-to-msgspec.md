@@ -23,7 +23,7 @@
 | Metadata | msgspec validates extracted directory/ZIP metadata. | [`sde_metadata.py`](../../src/pfmsoft/eve_sd/helpers/sde_metadata.py); both source variants and ZIP paths. |
 | Reports | msgspec validates/serializes nested dataclasses as JSON strings, including optional indentation. | [`performance/models.py`](../../src/pfmsoft/eve_sd/performance/models.py), [`schema_inspection/models.py`](../../src/pfmsoft/eve_sd/schema_inspection/models.py), and report CLI consumers. |
 | Settings | `pydantic-settings` loads the application directory, environment, `.env`, and `.env.dev`; `get_settings` normalizes paths and creates directories. | Keep [`settings.py`](../../src/pfmsoft/eve_sd/settings.py) and its configuration behavior unchanged. |
-| YAML I/O | Application YAML inputs use msgspec; some output paths still use `eve_snippets.yaml_io` for type preservation. | Browse and development fixture output, plus standalone scripts. |
+| YAML I/O | Application YAML input and output use msgspec. Output warns on stderr when binary values, sets or tuples change type. | Browse and development fixture output; standalone scripts are separate. |
 | JSON/JSONL | `eve_snippets.json_io` handles raw JSON and JSONL, exports, and some reports. | Migrate only where useful and compatible; preserve line-by-line JSONL processing and existing contracts. |
 | SQLite records | [`db/models.py`](../../src/pfmsoft/eve_sd/db/models.py) supports JSON and MessagePack for int- and str-keyed records. `DatabaseSettings` records one format for the database. | [`db/load_datasets.py`](../../src/pfmsoft/eve_sd/db/load_datasets.py), [`db/helpers.py`](../../src/pfmsoft/eve_sd/db/helpers.py), [`db/query.py`](../../src/pfmsoft/eve_sd/db/query.py), and DB create/browse commands. |
 | Defaults | DB creation defaults to JSON for JSONL and MessagePack for YAML. | [`cli/db/create.py`](../../src/pfmsoft/eve_sd/cli/db/create.py), CLI help and [`README.md`](../../README.md). |
@@ -57,8 +57,8 @@ public API assessment.
   metadata decoding now use msgspec. YAML export and development fixture
   loading share the same decoder.
 - msgspec 0.22.0 YAML encoding changes `bytes` to base64 strings and sets to
-  lists, unlike the existing safe YAML encoder. Keep the existing encoder for
-  YAML output outside the database; do not silently change those values.
+  lists, unlike the existing safe YAML encoder. Application YAML output warns
+  on stderr before converting these and other supported lossy container types.
   Database records now support JSON or MessagePack; YAML and pickle databases
   are rejected with rebuild guidance.
 
@@ -75,7 +75,8 @@ public API assessment.
 - Characterize existing safe YAML decoding and output with representative SDE
   files before replacing wrappers. Check non-string and nested keys, scalar
   resolution (including booleans, nulls and dates), aliases, Unicode, ordering,
-  malformed input, and unsafe tags. Preserve user-facing output semantically;
+  malformed input, and unsafe tags. Preserve user-facing output semantically
+  except for the approved type conversions accompanied by stderr warnings;
   identify any intentional formatting changes.
 - Preserve JSONL streaming, `_key` extraction, duplicate-key behavior,
   top-level mapping checks, and actionable file/line errors. msgspec JSON

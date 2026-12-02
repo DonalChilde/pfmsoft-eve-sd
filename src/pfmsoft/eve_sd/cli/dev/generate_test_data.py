@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated, Any, cast
 
 import typer
-from pfmsoft.eve_snippets import json_io, yaml_io
+from pfmsoft.eve_snippets import json_io
 
 from pfmsoft.eve_sd.helpers.load_raw_datasets import load_yaml_file
 from pfmsoft.eve_sd.helpers.sde_metadata import (
@@ -13,6 +13,7 @@ from pfmsoft.eve_sd.helpers.sde_metadata import (
     SourceMedia,
     load_sde_metadata,
 )
+from pfmsoft.eve_sd.helpers.serialization import encode_yaml
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -98,7 +99,11 @@ def _generate_yaml_test_data(
 
         yaml_target.parent.mkdir(parents=True, exist_ok=True)
         json_target.parent.mkdir(parents=True, exist_ok=True)
-        yaml_io.safe_dump_str_path(fixture_data, yaml_target)
+        _write_text(
+            yaml_target,
+            encode_yaml(fixture_data, context=str(yaml_target)),
+            overwrite=overwrite,
+        )
         _write_text(
             json_target,
             f"{json_io.json_dumps(fixture_data, indent=2)}\n",
