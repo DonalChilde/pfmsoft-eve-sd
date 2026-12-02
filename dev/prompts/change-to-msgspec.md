@@ -37,8 +37,9 @@ public API assessment.
 
 ### YAML and JSON
 
-- Add a compatible `msgspec[yaml]` dependency after checking Python 3.14
-  support and available wheels. The YAML extra installs PyYAML: removing
+- `msgspec[yaml]` is now declared and installed for Python 3.15. Check
+  distribution availability for supported platforms. The YAML extra installs
+  PyYAML: removing
   `pyyaml` as a **direct** dependency does not remove it transitively. Verify
   msgspec's actual safe loader/dumper and C-accelerated fallback behavior for
   the chosen version; do not promise a speedup or a particular backend.

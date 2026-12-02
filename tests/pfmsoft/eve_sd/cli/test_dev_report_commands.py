@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import msgspec
+import pytest
 from typer.testing import CliRunner
 
 from pfmsoft.eve_sd.cli import main_typer
@@ -224,6 +226,25 @@ class TestDevReportCommands:
         )
         assert "file_size_bytes" in render_files_report_markdown(files_report)
         assert "serialization_format" in render_db_report_markdown(db_report)
+
+    @pytest.mark.parametrize("report", [_make_file_report(), _make_db_report()])
+    def test_nested_report_round_trip(
+        self, report: FileSourceReport | DbSourceReport
+    ) -> None:
+        """Report fields, nested metadata and timings retain their types."""
+        encoded = report.serialize(indent=2)
+        assert isinstance(encoded, str)
+        assert "\n  " in encoded
+        assert type(report).deserialize(encoded) == report
+        assert report.serialize(indent=0).startswith('{\n"source_type"')
+
+    @pytest.mark.parametrize("report_type", [FileSourceReport, DbSourceReport])
+    def test_invalid_report_is_rejected(
+        self, report_type: type[FileSourceReport] | type[DbSourceReport]
+    ) -> None:
+        """Invalid report values fail validation."""
+        with pytest.raises(msgspec.ValidationError):
+            report_type.deserialize('{"source_path": 42, "generated_at": "now"}')
 
     def test_rendered_times_use_decimal_not_scientific_notation(self) -> None:
         """Tiny time values should render as fixed-point decimals for readability."""

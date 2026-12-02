@@ -11,6 +11,12 @@
 <!-- Copy paste release notes below here -->
 <!-- scriv-insert-here -->
 
+### Changed
+
+- Metadata and report validation now use msgspec. Invalid data raises
+  `msgspec.ValidationError` (a `ValueError`) instead of Pydantic's validation
+  error; settings continue to use pydantic-settings.
+
 ## 0.0.0 - 2025-11-09
 
 ### Whats Changed in 0.0.0

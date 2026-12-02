@@ -7,8 +7,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+import msgspec
 from pfmsoft.eve_snippets import json_io, yaml_io
-from pydantic import RootModel
 
 from pfmsoft.eve_sd.helpers.load_raw_datasets import (
     load_jsonl_as_dataset,
@@ -44,9 +44,6 @@ class SdeMetadata:
     releaseDate: str
     variant: SdeVariant
     source_media: SourceMedia
-
-
-SdeMetadataRoot = RootModel[SdeMetadata]
 
 
 def load_sde_metadata(input_path: Path) -> SdeMetadata:
@@ -93,7 +90,7 @@ def load_sde_metadata(input_path: Path) -> SdeMetadata:
             "variant": SdeVariant.JSONL,
             "source_media": SourceMedia.JSONL,
         }
-        return SdeMetadataRoot.model_validate(values).root
+        return msgspec.convert(values, type=SdeMetadata, strict=False)
     elif sde_info_path_yaml.exists():
         sde_dataset = load_yaml_as_dataset(sde_info_path_yaml)
         values: dict[str, Any] = {
@@ -102,7 +99,7 @@ def load_sde_metadata(input_path: Path) -> SdeMetadata:
             "variant": SdeVariant.YAML,
             "source_media": SourceMedia.YAML,
         }
-        return SdeMetadataRoot.model_validate(values).root
+        return msgspec.convert(values, type=SdeMetadata, strict=False)
     else:
         raise FileNotFoundError(
             f"No _sde.jsonl or _sde.yaml file found at {input_path}."
@@ -144,7 +141,7 @@ def load_sde_metadata_from_zipfile(sde_zip_file: Path) -> SdeMetadata:
                     "variant": SdeVariant.JSONL,
                     "source_media": SourceMedia.JSONL,
                 }
-                return SdeMetadataRoot.model_validate(values).root
+                return msgspec.convert(values, type=SdeMetadata, strict=False)
         else:
             with zip_ref.open("_sde.yaml") as f:
                 sde_info = yaml_io.safe_load_IO(f)
@@ -155,7 +152,7 @@ def load_sde_metadata_from_zipfile(sde_zip_file: Path) -> SdeMetadata:
                     "variant": SdeVariant.YAML,
                     "source_media": SourceMedia.YAML,
                 }
-            return SdeMetadataRoot.model_validate(values).root
+            return msgspec.convert(values, type=SdeMetadata, strict=False)
 
 
 def load_sde_metadata_from_db(connection: sqlite3.Connection) -> SdeMetadata:
