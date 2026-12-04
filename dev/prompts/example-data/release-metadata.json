@@ -1,0 +1,1775 @@
+{
+  "release": "20261202T110648Z",
+  "buildNumber": 3772124,
+  "releaseDate": "2026-12-02T11:06:48Z",
+  "tables": {
+    "_changes": {
+      "version": "26f31867c4842faf9e49c5b5eed55e3e48893200046210c447df595eef2b1959",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_changes.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_changes.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_changes.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/_changes.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_changes.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/_changes/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_changes.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_changes/tranquility@20261201T110701Z.json"
+      }
+    },
+    "_schemaChangelog": {
+      "version": "7d48c752cefaae9e221ca346d369bd7d6720bba0167139bcbae6c4b5d52546f6",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_schemaChangelog.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_schemaChangelog.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_schemaChangelog.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/_schemaChangelog.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_schemaChangelog.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/_schemaChangelog/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_schemaChangelog.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_schemaChangelog/2960198.json"
+      }
+    },
+    "_sde": {
+      "version": "a7e44a043df51483d21da05ce59c9ee24bef7432dddd9b6e56859770dfad1920",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_sde.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_sde.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_sde.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/_sde.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_sde.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/_sde/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_sde.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/_sde/sde.json"
+      }
+    },
+    "accountingEntryTypes": {
+      "version": "8f9c11785ab31cc28f3e0ff4a0aa682d42b127bff02587004180565dd19b9af1",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/accountingEntryTypes.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/accountingEntryTypes.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/accountingEntryTypes.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/accountingEntryTypes.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/accountingEntryTypes.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/accountingEntryTypes/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/accountingEntryTypes.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/accountingEntryTypes/0.json"
+      }
+    },
+    "agentTypes": {
+      "version": "a909a11df1c3ebb062eb23c49e41defdadfd118d072035cfef535f51997becce",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/agentTypes.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/agentTypes.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/agentTypes.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/agentTypes.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/agentTypes.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/agentTypes/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/agentTypes.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/agentTypes/1.json"
+      }
+    },
+    "agentsInSpace": {
+      "version": "b3312c8a4cf942ebe6e0fd48cca441a60ca996c11e883482dbc77489a0d96adf",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/agentsInSpace.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/agentsInSpace.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/agentsInSpace.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/agentsInSpace.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/agentsInSpace.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/agentsInSpace/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/agentsInSpace.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/agentsInSpace/3018343.json"
+      }
+    },
+    "ancestries": {
+      "version": "e4bfb8891943ead5ce11457b65d87333135953f0108297fb7d821efd11276f29",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/ancestries.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/ancestries.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/ancestries.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/ancestries.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/ancestries.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/ancestries/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/ancestries.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/ancestries/1.json"
+      }
+    },
+    "appliedProximityEffects": {
+      "version": "214a275eb01f8b3e90009c9f594b6bcc31507196189e81eaf8bf5fb86fddfd66",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/appliedProximityEffects.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/appliedProximityEffects.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/appliedProximityEffects.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/appliedProximityEffects.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/appliedProximityEffects.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/appliedProximityEffects/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/appliedProximityEffects.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/appliedProximityEffects/50176.json"
+      }
+    },
+    "archetypes": {
+      "version": "8f8369f437facb8dc88127c93ac8c7dbce6f4aef37b9a5b9963db86b74c3498a",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/archetypes.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/archetypes.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/archetypes.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/archetypes.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/archetypes.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/archetypes/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/archetypes.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/archetypes/2.json"
+      }
+    },
+    "bloodlines": {
+      "version": "d368ae38a7145aa21d17cd5c739a4fb23fe03432115c8e5a89be03e9c2603bdd",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/bloodlines.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/bloodlines.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/bloodlines.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/bloodlines.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/bloodlines.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/bloodlines/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/bloodlines.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/bloodlines/1.json"
+      }
+    },
+    "blueprints": {
+      "version": "97019c96a496c33841f9fc125bf63a0fa73c9a46eafdcc9e4c9412d44d061917",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/blueprints.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/blueprints.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/blueprints.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/blueprints.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/blueprints.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/blueprints/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/blueprints.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/blueprints/681.json"
+      }
+    },
+    "categories": {
+      "version": "d18645f30d42450d55a25d8e8cd1c9f57e16fd491c97b00f2233d5daec10fa43",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/categories.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/categories.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/categories.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/categories.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/categories.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/categories/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/categories.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/categories/0.json"
+      }
+    },
+    "certificates": {
+      "version": "0e83e29cf5b6c918a33af32c471b3d71df084ad04d162b70d2de1165c05de04e",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/certificates.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/certificates.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/certificates.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/certificates.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/certificates.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/certificates/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/certificates.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/certificates/50.json"
+      }
+    },
+    "characterAttributes": {
+      "version": "751185fa2d867a9e388bc2a83a13b5a977d98e6e9ee4986920f37a7e46f12620",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/characterAttributes.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/characterAttributes.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/characterAttributes.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/characterAttributes.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/characterAttributes.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/characterAttributes/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/characterAttributes.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/characterAttributes/1.json"
+      }
+    },
+    "characterTitles": {
+      "version": "6f738c642a4264f674dec56b9cd1b8f7300a41a9319408f41120a342f8a11867",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/characterTitles.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/characterTitles.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/characterTitles.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/characterTitles.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/characterTitles.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/characterTitles/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/characterTitles.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/characterTitles/00851de7-b7ca-5136-871e-d07429563c06.json"
+      }
+    },
+    "cloneGrades": {
+      "version": "01a3d005567376bfa80cd78f445e84a4c550160823b8624c92664c6459fd11d7",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/cloneGrades.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/cloneGrades.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/cloneGrades.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/cloneGrades.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/cloneGrades.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/cloneGrades/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/cloneGrades.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/cloneGrades/1.json"
+      }
+    },
+    "compressibleTypes": {
+      "version": "4e8054024d4be530f71fcf06f6a95b7e6f0cd545736d79013f5499cae873f2a2",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/compressibleTypes.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/compressibleTypes.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/compressibleTypes.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/compressibleTypes.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/compressibleTypes.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/compressibleTypes/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/compressibleTypes.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/compressibleTypes/18.json"
+      }
+    },
+    "contrabandTypes": {
+      "version": "b31f51286a62c01d5213fccec0ba3414ec9cd2750e242ddbc838c4b5374b805a",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/contrabandTypes.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/contrabandTypes.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/contrabandTypes.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/contrabandTypes.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/contrabandTypes.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/contrabandTypes/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/contrabandTypes.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/contrabandTypes/3713.json"
+      }
+    },
+    "controlTowerResources": {
+      "version": "9eef282b23b1014c81652ede988072e84f74f230993ff15e2c036a200004ebe0",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/controlTowerResources.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/controlTowerResources.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/controlTowerResources.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/controlTowerResources.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/controlTowerResources.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/controlTowerResources/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/controlTowerResources.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/controlTowerResources/4361.json"
+      }
+    },
+    "corporationActivities": {
+      "version": "dd07055a6f51dd808e6281c9ef3b00528665d4502915b4563545f1370d4bf25b",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationActivities.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationActivities.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationActivities.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationActivities.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationActivities.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationActivities/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationActivities.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationActivities/1.json"
+      }
+    },
+    "corporationRoleGroups": {
+      "version": "f7363f52f71371fa3afce6b99e74bc739ce6d297d411e14fac620f3c2cf68083",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoleGroups.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoleGroups.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoleGroups.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoleGroups.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoleGroups.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoleGroups/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoleGroups.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoleGroups/1.json"
+      }
+    },
+    "corporationRoles": {
+      "version": "85554f82b484999c8a54df753949f276e4b1bf8516c4fc2ee123fd2060984fcf",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoles.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoles.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoles.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoles.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoles.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoles/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoles.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/corporationRoles/0.json"
+      }
+    },
+    "dbuffCollections": {
+      "version": "81b4aba8542eadced2a07ba0ab6173b89ffaa39459399ff3ba2e4cab90cd9acc",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dbuffCollections.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dbuffCollections.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dbuffCollections.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/dbuffCollections.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dbuffCollections.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/dbuffCollections/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dbuffCollections.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dbuffCollections/1.json"
+      }
+    },
+    "dogmaAttributeCategories": {
+      "version": "f57a8ca447368bd2ab30c63f107309fee91b86d9c5b951fa5457dc6ee720daed",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributeCategories.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributeCategories.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributeCategories.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributeCategories.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributeCategories.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributeCategories/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributeCategories.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributeCategories/1.json"
+      }
+    },
+    "dogmaAttributes": {
+      "version": "e69a316b2d6b5a80bea8512f373d2494bc1ce41c940d4dea9138b39499d3006d",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributes.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributes.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributes.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributes.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributes.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributes/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributes.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaAttributes/2.json"
+      }
+    },
+    "dogmaEffects": {
+      "version": "0c2a209d624fe5ec5a0932fa65994c7e453823b074ea3f00133881091e723fd0",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaEffects.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaEffects.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaEffects.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaEffects.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaEffects.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaEffects/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaEffects.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaEffects/4.json"
+      }
+    },
+    "dogmaUnits": {
+      "version": "3a20cac885bd2ead6f3cf9dfbe1d25a380a239ec6e3fca9b03fe881ae1b8ccad",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaUnits.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaUnits.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaUnits.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaUnits.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaUnits.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaUnits/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaUnits.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dogmaUnits/1.json"
+      }
+    },
+    "dungeons": {
+      "version": "3e10f79c98090ecc512a53ae034019499cd8015cca9db30e0baf00494d385b77",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dungeons.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dungeons.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dungeons.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/dungeons.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dungeons.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/dungeons/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dungeons.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dungeons/43.json"
+      }
+    },
+    "dynamicItemAttributes": {
+      "version": "9aa6dc3ff9e0d0552b424a6385e20a4c8b3af3b422a8911af7f7a4b118c62028",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dynamicItemAttributes.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dynamicItemAttributes.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dynamicItemAttributes.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/dynamicItemAttributes.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dynamicItemAttributes.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/dynamicItemAttributes/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dynamicItemAttributes.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/dynamicItemAttributes/47297.json"
+      }
+    },
+    "epicArcs": {
+      "version": "154b947d3bafbe83cf5beef913c214cd9cce23021314d23eee38dcd673a428e3",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/epicArcs.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/epicArcs.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/epicArcs.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/epicArcs.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/epicArcs.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/epicArcs/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/epicArcs.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/epicArcs/29.json"
+      }
+    },
+    "expertSystems": {
+      "version": "19b1ae5ed7174e494dd7d5f05e8c3cf0e296511091b6963f4b70ffa10b7e973e",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/expertSystems.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/expertSystems.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/expertSystems.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/expertSystems.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/expertSystems.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/expertSystems/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/expertSystems.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/expertSystems/57190.json"
+      }
+    },
+    "factions": {
+      "version": "14281ceb9c63639067c0eb1248b04b053066c7d1acddf370518ac2bcee38ae09",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/factions.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/factions.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/factions.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/factions.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/factions.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/factions/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/factions.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/factions/500001.json"
+      }
+    },
+    "fighterAbilities": {
+      "version": "9b4e68f2926bc6baa288075723921c134da02e98df12ca2857d54ce64c30403c",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilities.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilities.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilities.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilities.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilities.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilities/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilities.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilities/1.json"
+      }
+    },
+    "fighterAbilitiesByType": {
+      "version": "3835e735f136efc278415b484908670bf610164ade83db24778b81b2b7f46582",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilitiesByType.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilitiesByType.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilitiesByType.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilitiesByType.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilitiesByType.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilitiesByType/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilitiesByType.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/fighterAbilitiesByType/2948.json"
+      }
+    },
+    "freelanceJobSchemas": {
+      "version": "ef075b26990b11c020f63994f2ad299ea600bd0d8204230b2059a5a5d9de3dfb",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/freelanceJobSchemas.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/freelanceJobSchemas.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/freelanceJobSchemas.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/freelanceJobSchemas.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/freelanceJobSchemas.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/freelanceJobSchemas/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/freelanceJobSchemas.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/freelanceJobSchemas/1.json"
+      }
+    },
+    "graphicMaterialSets": {
+      "version": "61d1c287240a29f3d3c691607d696c7d40a0347ed0d1475cadcbf7bd8299c388",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/graphicMaterialSets.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/graphicMaterialSets.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/graphicMaterialSets.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/graphicMaterialSets.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/graphicMaterialSets.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/graphicMaterialSets/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/graphicMaterialSets.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/graphicMaterialSets/1.json"
+      }
+    },
+    "graphics": {
+      "version": "1903cea788c2fab82daa304d88ccff31424c44a9095f2a2ae4e6ae0de0613bad",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/graphics.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/graphics.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/graphics.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/graphics.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/graphics.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/graphics/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/graphics.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/graphics/10.json"
+      }
+    },
+    "groups": {
+      "version": "82e6a9786ac87d5390cb585850ae343530d53455ae82f602a35f6f633a6dbe35",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/groups.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/groups.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/groups.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/groups.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/groups.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/groups/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/groups.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/groups/0.json"
+      }
+    },
+    "icons": {
+      "version": "296030f5638089fac14de7b0acba2fed242e211f02027755d50e5dbb2b9a3fb2",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/icons.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/icons.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/icons.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/icons.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/icons.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/icons/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/icons.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/icons/0.json"
+      }
+    },
+    "industryActivities": {
+      "version": "9729d32dd53026141878ca6447cc66836988fece45de05a7b370a5eb2e218ca2",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryActivities.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryActivities.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryActivities.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/industryActivities.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryActivities.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/industryActivities/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryActivities.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryActivities/1.json"
+      }
+    },
+    "industryAssemblyLines": {
+      "version": "7244d6f11bd4f86d4e263ec7d1f7d7283339bdd1fa961c68f752abe0afc8ae40",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryAssemblyLines.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryAssemblyLines.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryAssemblyLines.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/industryAssemblyLines.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryAssemblyLines.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/industryAssemblyLines/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryAssemblyLines.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryAssemblyLines/2.json"
+      }
+    },
+    "industryInstallationTypes": {
+      "version": "358652610defb467ffd0b0e8ec75740640a7ffe8b7a832dfaf95feaf8ee69cb0",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryInstallationTypes.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryInstallationTypes.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryInstallationTypes.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/industryInstallationTypes.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryInstallationTypes.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/industryInstallationTypes/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryInstallationTypes.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryInstallationTypes/3962.json"
+      }
+    },
+    "industryModifierSources": {
+      "version": "057cc5c70f32934ecf800f07928e91af57e0b30b8343f72788f6b0d66f7e1b61",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryModifierSources.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryModifierSources.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryModifierSources.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/industryModifierSources.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryModifierSources.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/industryModifierSources/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryModifierSources.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryModifierSources/35825.json"
+      }
+    },
+    "industryTargetFilters": {
+      "version": "812a9f624d9f5f6ee4f56f65c33f298755e4bf0ea6d9456df3c8550d6bbf542f",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryTargetFilters.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryTargetFilters.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryTargetFilters.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/industryTargetFilters.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryTargetFilters.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/industryTargetFilters/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryTargetFilters.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/industryTargetFilters/1.json"
+      }
+    },
+    "landmarks": {
+      "version": "b24051ba6f35f20b07903c6872b943ad04808573fe483b5e188cbd8e90215a5f",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/landmarks.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/landmarks.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/landmarks.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/landmarks.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/landmarks.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/landmarks/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/landmarks.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/landmarks/1.json"
+      }
+    },
+    "linkWithShip": {
+      "version": "29421d6d96565730f472d3a3f10efaa0bb8d830f9b9e0def91a0fb0a906ea683",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/linkWithShip.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/linkWithShip.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/linkWithShip.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/linkWithShip.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/linkWithShip.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/linkWithShip/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/linkWithShip.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/linkWithShip/60244.json"
+      }
+    },
+    "mapAsteroidBelts": {
+      "version": "dbb04ef5e6695a1df4c8c17052b0dd7d177afc6cad9d4d2516d46ca0eeb3ac45",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapAsteroidBelts.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapAsteroidBelts.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapAsteroidBelts.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/mapAsteroidBelts.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapAsteroidBelts.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/mapAsteroidBelts/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapAsteroidBelts.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapAsteroidBelts/40000003.json"
+      }
+    },
+    "mapConstellations": {
+      "version": "1effe63585d64afe2455d62a57acebd3896ce9af1b17e29c39e6f70d83a30874",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapConstellations.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapConstellations.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapConstellations.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/mapConstellations.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapConstellations.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/mapConstellations/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapConstellations.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapConstellations/20000001.json"
+      }
+    },
+    "mapMoons": {
+      "version": "eeb931042dae0e799ae284225a4d0795e5e164387c67b86ad9458d256d8f41d9",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapMoons.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapMoons.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapMoons.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/mapMoons.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapMoons.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/mapMoons/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapMoons.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapMoons/40000004.json"
+      }
+    },
+    "mapPlanets": {
+      "version": "1a03bd7b6a8ea940c587218eddcd78013375faef8033121eccc10c9f1da7f458",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapPlanets.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapPlanets.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapPlanets.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/mapPlanets.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapPlanets.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/mapPlanets/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapPlanets.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapPlanets/40000002.json"
+      }
+    },
+    "mapRegions": {
+      "version": "c077bcc566ecf38529a4ea2c3b4d6945f7ffc31ca4a0323a4b7c25e8f9d1205a",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapRegions.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapRegions.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapRegions.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/mapRegions.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapRegions.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/mapRegions/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapRegions.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapRegions/10000001.json"
+      }
+    },
+    "mapSecondarySuns": {
+      "version": "a328482c281c9f381d111b1efc3c376b0c19277d1cf04fe391157ca7a5db6845",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSecondarySuns.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSecondarySuns.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSecondarySuns.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSecondarySuns.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSecondarySuns.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSecondarySuns/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSecondarySuns.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSecondarySuns/40455847.json"
+      }
+    },
+    "mapSolarSystems": {
+      "version": "c9606848f70d51100dbeedd5a9006c7bee71962f389754ad9d3d929015fc4e78",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSolarSystems.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSolarSystems.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSolarSystems.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSolarSystems.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSolarSystems.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSolarSystems/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSolarSystems.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapSolarSystems/30000001.json"
+      }
+    },
+    "mapStargates": {
+      "version": "e9d569037b072265e55e9beb48257d62032ba70f3c7ec22a12340f2164550336",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStargates.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStargates.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStargates.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStargates.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStargates.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStargates/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStargates.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStargates/50000001.json"
+      }
+    },
+    "mapStars": {
+      "version": "23e53f24e66f91ab9e7de67f86c4aee7dc1f7b9bb54438169b5fb7124b4cba0f",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStars.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStars.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStars.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStars.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStars.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStars/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStars.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mapStars/40000001.json"
+      }
+    },
+    "marketGroups": {
+      "version": "ac65d7972172a5a7baf9abbc60602e3419c40138ef24061e172a4bd8cb043756",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/marketGroups.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/marketGroups.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/marketGroups.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/marketGroups.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/marketGroups.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/marketGroups/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/marketGroups.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/marketGroups/2.json"
+      }
+    },
+    "masteries": {
+      "version": "424c3fe53eb2367f3affb05c86d38a8e655d12256d8f112faae01cafa70165b0",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/masteries.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/masteries.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/masteries.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/masteries.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/masteries.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/masteries/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/masteries.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/masteries/582.json"
+      }
+    },
+    "mercenaryTacticalOperations": {
+      "version": "ef549717229006584e1472f28b8e3d55ad64f26e134a3a99d61f426e354e630e",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mercenaryTacticalOperations.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mercenaryTacticalOperations.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mercenaryTacticalOperations.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/mercenaryTacticalOperations.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mercenaryTacticalOperations.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/mercenaryTacticalOperations/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mercenaryTacticalOperations.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/mercenaryTacticalOperations/12367.json"
+      }
+    },
+    "metaGroups": {
+      "version": "14a63d134948a9b9079280a9f9428989a8d02f1c237b51a1ced012b1ab8ca27b",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/metaGroups.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/metaGroups.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/metaGroups.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/metaGroups.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/metaGroups.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/metaGroups/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/metaGroups.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/metaGroups/1.json"
+      }
+    },
+    "metenoxMoonDrill": {
+      "version": "36f9571681faa003a023c2d2ff728fc7d1a047079f65adca9cf5c1e86db0da28",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/metenoxMoonDrill.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/metenoxMoonDrill.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/metenoxMoonDrill.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/metenoxMoonDrill.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/metenoxMoonDrill.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/metenoxMoonDrill/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/metenoxMoonDrill.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/metenoxMoonDrill/81826.json"
+      }
+    },
+    "militaryCampaignObjectives": {
+      "version": "c2fd1fb8cf3bdc26629c07efa3ad876fae5e6763703e0709bec9856326faac44",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaignObjectives.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaignObjectives.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaignObjectives.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaignObjectives.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaignObjectives.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaignObjectives/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaignObjectives.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaignObjectives/017e24a3-4495-4c2b-8551-b451099dbc55.json"
+      }
+    },
+    "militaryCampaigns": {
+      "version": "fe66cdfbee15968096d4a3292ba6f3c9cf3ffb05d23c68977ce49479bdd4f0dd",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaigns.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaigns.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaigns.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaigns.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaigns.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaigns/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaigns.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/militaryCampaigns/1dbb3b8d-5363-4cb3-858d-538cd1e12c32.json"
+      }
+    },
+    "missions": {
+      "version": "005481ea4304ac5b74918ca4b5712444afe949de1df6839cda825284c558cecc",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/missions.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/missions.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/missions.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/missions.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/missions.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/missions/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/missions.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/missions/875.json"
+      }
+    },
+    "notificationTypes": {
+      "version": "af95375f97cfb5922f57176fcf5753c8a7476af91a889079543a820da1135aa4",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/notificationTypes.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/notificationTypes.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/notificationTypes.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/notificationTypes.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/notificationTypes.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/notificationTypes/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/notificationTypes.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/notificationTypes/1.json"
+      }
+    },
+    "npcCharacters": {
+      "version": "d2d0b4f59cfe9ecae6b98aa5db64882a99a01282353b1e41e54939e1de024f26",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCharacters.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCharacters.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCharacters.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCharacters.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCharacters.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCharacters/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCharacters.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCharacters/3000001.json"
+      }
+    },
+    "npcCorporationDivisions": {
+      "version": "f728521c1df22ecfd50d7831308e0d2bec31ec18ddc8dc1d5417f72a56f9a1d9",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporationDivisions.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporationDivisions.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporationDivisions.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporationDivisions.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporationDivisions.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporationDivisions/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporationDivisions.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporationDivisions/18.json"
+      }
+    },
+    "npcCorporations": {
+      "version": "956621d263a66c5213700fc073c7e3e3e97217409da60ea7e7b092f19f403c48",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporations.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporations.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporations.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporations.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporations.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporations/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporations.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcCorporations/1000001.json"
+      }
+    },
+    "npcStations": {
+      "version": "87ba95d01f5360240eda1d10bc5f9bc382a8f21b7dbb1440899a1b052c2b7c5d",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcStations.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcStations.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcStations.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/npcStations.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcStations.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/npcStations/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcStations.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/npcStations/60000004.json"
+      }
+    },
+    "planetResources": {
+      "version": "2e28542876d465f2470a6f8ab3065a1b72e48cb979c16f7d723c18cf76ef4374",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/planetResources.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/planetResources.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/planetResources.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/planetResources.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/planetResources.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/planetResources/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/planetResources.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/planetResources/40013180.json"
+      }
+    },
+    "planetSchematics": {
+      "version": "2e8d59756c096721e49a2f8e19bdf5a387551824f0ce900b4e554e0935e96d43",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/planetSchematics.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/planetSchematics.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/planetSchematics.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/planetSchematics.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/planetSchematics.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/planetSchematics/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/planetSchematics.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/planetSchematics/65.json"
+      }
+    },
+    "proximityTrap": {
+      "version": "c46fd36160cfc0b5ffdee3fdb97aae0d90bf1e42cf0d6282d9490e3f39134d95",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/proximityTrap.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/proximityTrap.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/proximityTrap.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/proximityTrap.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/proximityTrap.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/proximityTrap/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/proximityTrap.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/proximityTrap/57556.json"
+      }
+    },
+    "races": {
+      "version": "dec2fc5692a180be8d72c0c475a4733efcbb5b57afcb6599ae98c185433fdc55",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/races.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/races.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/races.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/races.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/races.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/races/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/races.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/races/1.json"
+      }
+    },
+    "schoolMap": {
+      "version": "c969e9fcc6c4e8ca8841def71fb77711d17d470c1ab77f090713a71839f54688",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/schoolMap.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/schoolMap.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/schoolMap.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/schoolMap.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/schoolMap.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/schoolMap/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/schoolMap.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/schoolMap/1.json"
+      }
+    },
+    "schools": {
+      "version": "0f4571d407cf20c0b95b749a2e8e8888f8d885d05f9eea08b04cf2585d63c1bf",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/schools.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/schools.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/schools.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/schools.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/schools.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/schools/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/schools.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/schools/11.json"
+      }
+    },
+    "shipTreeElements": {
+      "version": "5b9fc24bd1d344b3d95f1cf669f3802d0e0ad9adbf3bc5bb29ea64476e834909",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeElements.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeElements.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeElements.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeElements.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeElements.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeElements/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeElements.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeElements/7.json"
+      }
+    },
+    "shipTreeFactions": {
+      "version": "87c0637581ff6a8ebe542006333073f01ff6d23f03383017900ffe77eeb62048",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeFactions.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeFactions.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeFactions.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeFactions.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeFactions.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeFactions/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeFactions.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeFactions/500001.json"
+      }
+    },
+    "shipTreeGroups": {
+      "version": "83b4ba5a7903bdd3c99c41e28e8068998ee9a2efea4ef5f2a6ff8eb7bf8ae7cc",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeGroups.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeGroups.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeGroups.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeGroups.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeGroups.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeGroups/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeGroups.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/shipTreeGroups/4.json"
+      }
+    },
+    "skillPlans": {
+      "version": "0f36f88b7923217507382f50a5c1448faebdd5ca517034f8664bccac663e5dc3",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skillPlans.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skillPlans.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skillPlans.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skillPlans.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skillPlans.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skillPlans/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skillPlans.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skillPlans/4.json"
+      }
+    },
+    "skinLicenses": {
+      "version": "35b36c5e5c68ecb520bcefaf05c14dd4e13841e3a26ce27dabf8ed74ee05c634",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinLicenses.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinLicenses.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinLicenses.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skinLicenses.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinLicenses.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skinLicenses/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinLicenses.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinLicenses/34599.json"
+      }
+    },
+    "skinMaterials": {
+      "version": "08c6cfca8b64e06f03601b5769b7aacb7fcc2d6056c2a791a09b5faaf15ba3af",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinMaterials.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinMaterials.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinMaterials.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skinMaterials.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinMaterials.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skinMaterials/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinMaterials.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinMaterials/1.json"
+      }
+    },
+    "skinrComponentCategories": {
+      "version": "74e7f97a94e46a3907a1c4df5408b149e92933136a5e2e257c6df404debb3925",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentCategories.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentCategories.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentCategories.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentCategories.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentCategories.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentCategories/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentCategories.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentCategories/1.json"
+      }
+    },
+    "skinrComponentPointValues": {
+      "version": "f854c995fd95e328d4e61d2da574648fc564d79416e78a8a3800409f1640ee0c",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentPointValues.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentPointValues.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentPointValues.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentPointValues.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentPointValues.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentPointValues/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentPointValues.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentPointValues/1.json"
+      }
+    },
+    "skinrComponentRarities": {
+      "version": "551d0730da33c2cef88e60588dde3f8b13aaefbcb2e179ba2e0f5e9668bfdbbc",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentRarities.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentRarities.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentRarities.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentRarities.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentRarities.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentRarities/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentRarities.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponentRarities/1.json"
+      }
+    },
+    "skinrComponents": {
+      "version": "9f0809f889f1268013fd3641b27647287b8cec68e2663bc4115c306e36632151",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponents.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponents.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponents.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponents.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponents.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponents/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponents.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrComponents/53.json"
+      }
+    },
+    "skinrSlotCategories": {
+      "version": "349f858e0c741ed6e1d534ca9f5480f262dc008249f86449a98717f9227a2cde",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotCategories.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotCategories.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotCategories.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotCategories.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotCategories.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotCategories/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotCategories.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotCategories/1.json"
+      }
+    },
+    "skinrSlotConfigurations": {
+      "version": "3a5e77472dc82559ccb855f04e4b5c67ae8edfd8a10d117ffc94d8f3778a893c",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotConfigurations.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotConfigurations.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotConfigurations.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotConfigurations.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotConfigurations.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotConfigurations/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotConfigurations.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotConfigurations/5.json"
+      }
+    },
+    "skinrSlotNames": {
+      "version": "ef22f88dbb0f9b5151b8c64a48c8cd120d8d1df8af01977b52885f4f574cc3f6",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotNames.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotNames.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotNames.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotNames.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotNames.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotNames/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotNames.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotNames/1.json"
+      }
+    },
+    "skinrSlots": {
+      "version": "b4f51c63d446789d1ffa8c39c053c3a2d6e9b5132458472f186114327a846717",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlots.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlots.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlots.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlots.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlots.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlots/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlots.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlots/1.json"
+      }
+    },
+    "skinrSlotsToMaterials": {
+      "version": "9e93ae7ed27df64c30df42a77b17b79d6e3de1eb899dc44084b20d253fb4110a",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotsToMaterials.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotsToMaterials.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotsToMaterials.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotsToMaterials.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotsToMaterials.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotsToMaterials/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotsToMaterials.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrSlotsToMaterials/500001.json"
+      }
+    },
+    "skinrTierThresholds": {
+      "version": "34c84787c3fbc8fd60fa18f865509090cac834c2142d9ca5c7753f6bf65b650a",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrTierThresholds.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrTierThresholds.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrTierThresholds.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrTierThresholds.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrTierThresholds.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrTierThresholds/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrTierThresholds.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skinrTierThresholds/4.json"
+      }
+    },
+    "skins": {
+      "version": "ffe0106667d72ff66d1bba77f4d2828eb57983a4976cb45fb0a3a48fe97c8043",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skins.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skins.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skins.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/skins.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skins.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/skins/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skins.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/skins/5.json"
+      }
+    },
+    "sovereigntyUpgrades": {
+      "version": "122d497c5bab53f36d6910633446cf130adf9024ec8fd0a7d73829796805f626",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/sovereigntyUpgrades.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/sovereigntyUpgrades.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/sovereigntyUpgrades.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/sovereigntyUpgrades.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/sovereigntyUpgrades.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/sovereigntyUpgrades/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/sovereigntyUpgrades.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/sovereigntyUpgrades/81615.json"
+      }
+    },
+    "stationOperations": {
+      "version": "d6cbce1b738325dbd5f1c01d8486f734900546ee03032f5c351fdc17d6178172",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationOperations.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationOperations.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationOperations.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/stationOperations.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationOperations.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/stationOperations/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationOperations.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationOperations/1.json"
+      }
+    },
+    "stationServices": {
+      "version": "2b6b4f60034aaa38fb4dd7b74d9b20f4c913f7c09f5db816776f8e84ebaf8bc4",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationServices.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationServices.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationServices.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/stationServices.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationServices.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/stationServices/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationServices.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationServices/1.json"
+      }
+    },
+    "stationStandingsRestrictions": {
+      "version": "fc21d5c34bd54266d8ac24220a46d5dbc31705ec2122174023f1728c23b17ceb",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationStandingsRestrictions.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationStandingsRestrictions.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationStandingsRestrictions.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/stationStandingsRestrictions.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationStandingsRestrictions.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/stationStandingsRestrictions/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationStandingsRestrictions.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/stationStandingsRestrictions/500026.json"
+      }
+    },
+    "systemDbuffEmitters": {
+      "version": "c9f02634dad4d445a29f2fb80a3d1beab1e81101a0e6c8d0b8e0eee88c229bfd",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/systemDbuffEmitters.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/systemDbuffEmitters.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/systemDbuffEmitters.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/systemDbuffEmitters.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/systemDbuffEmitters.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/systemDbuffEmitters/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/systemDbuffEmitters.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/systemDbuffEmitters/79839.json"
+      }
+    },
+    "systemWideEffects": {
+      "version": "67ca1ce049d97913893e8335e2bb8392223b8e8d5f9963ce36f31287cbcd2457",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/systemWideEffects.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/systemWideEffects.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/systemWideEffects.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/systemWideEffects.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/systemWideEffects.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/systemWideEffects/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/systemWideEffects.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/systemWideEffects/30844.json"
+      }
+    },
+    "translationLanguages": {
+      "version": "3bc06e53b2e1c5a52f6a66397e5912c734928e203374c0e8054e88aecf126ab4",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/translationLanguages.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/translationLanguages.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/translationLanguages.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/translationLanguages.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/translationLanguages.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/translationLanguages/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/translationLanguages.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/translationLanguages/de.json"
+      }
+    },
+    "typeBonus": {
+      "version": "d88063c66e37d6ef8beb507881e148065397049e22edccfb855f14b3cb40d41f",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeBonus.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeBonus.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeBonus.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/typeBonus.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeBonus.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/typeBonus/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeBonus.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeBonus/582.json"
+      }
+    },
+    "typeDogma": {
+      "version": "23d7c048ba35fdcad13669b8578ab54fab512432dbe86fccc2b1ec0b025384d8",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeDogma.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeDogma.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeDogma.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/typeDogma.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeDogma.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/typeDogma/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeDogma.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeDogma/18.json"
+      }
+    },
+    "typeElements": {
+      "version": "50b2ef9c320ddf79710c326bbb34c2a43864b2b9edb9f424ccaef881575618b0",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeElements.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeElements.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeElements.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/typeElements.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeElements.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/typeElements/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeElements.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeElements/582.json"
+      }
+    },
+    "typeLists": {
+      "version": "71e4f480873d9a320609c5d372e35b4fad260c45a6e156e9dadf353f8d14ff27",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeLists.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeLists.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeLists.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/typeLists.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeLists.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/typeLists/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeLists.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeLists/4.json"
+      }
+    },
+    "typeMaterials": {
+      "version": "d4a8bea4bc429cf99e7aba08d2254f5c97791824236f474cba30bb724c50fe46",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeMaterials.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeMaterials.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeMaterials.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/typeMaterials.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeMaterials.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/typeMaterials/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeMaterials.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/typeMaterials/18.json"
+      }
+    },
+    "types": {
+      "version": "79c03935465d6ade66bd21e479cae318cef0e7a55e69374b47c0acb936101cad",
+      "flatbuffers": {
+        "binaryUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/types.fb",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/types.fbs",
+        "binarySchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/types.bfbs"
+      },
+      "jsonl": {
+        "url": "https://sde.evetech.net/tranquility/20261202T110648Z/types.jsonl",
+        "recordSchemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/types.schema.json"
+      },
+      "record": {
+        "urlTemplate": "https://sde.evetech.net/tranquility/20261202T110648Z/types/{key}.json",
+        "schemaUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/types.schema.json",
+        "exampleUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/types/0.json"
+      }
+    }
+  }
+}
