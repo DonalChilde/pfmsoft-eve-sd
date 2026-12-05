@@ -14,7 +14,7 @@ some references:
 - https://sde.evetech.net/tranquility/ - lists the releases, newest first. See example at dev/prompts/example-data/latest.json
 - https://sde.evetech.net/tranquility/latest/ - shows the current release: its build number, its release date, and every table with its links. see example at dev/prompts/example-data/release-metadata.json
 - dev/prompts/example-data/sde-download-progress.sh  - a bash script to download the latest full sde with schemas.
-
+- dev/tmp/sde - depending on the dev machine, you might find a full copy of the new SDE here.
 
 
 
@@ -30,3 +30,8 @@ eve-sd should be able to:
 - eve-sd should be able to report on the freshness of the datasets in a db, compared to the latest available datasets.
 - The full release-metadata for releases in the db should be stored in the db. 
 - eve-sd should be able to generate Frozen Typed Dict and frozen dataclass definitions for the datasets.
+
+Things eve-sd no longer needs to do:
+- scan datasets to determine the schema.
+- generate a markdown report on the schemas.
+- there is only one input format JSONL/JSON, and one serialization format JSON byte strings. the records will be serialized/deserialized via msgspec.
