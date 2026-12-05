@@ -113,6 +113,10 @@ or fail explicitly; never reuse an incompatible index.
 The current release is the latest **successfully imported** snapshot, not an
 independently selected latest version of each dataset. Default queries use
 that complete snapshot. An explicit release selects a retained local snapshot.
+For that release, the current manifest, schemas, dataset membership, keys,
+and decoded records must be logically equivalent to an independent full
+download of the same pinned release. Byte-for-byte JSONL identity and a
+snapshot export command are not required.
 Import/sync must not silently replace current with an older release; reject an
 older import while allowing an idempotent re-import of the same snapshot.
 Preserve full historical snapshots locally until an explicit purge. Purge
@@ -120,6 +124,106 @@ keeps the current release and its required data and schemas, removes older
 release associations and manifests, and garbage-collects only content and
 schemas no longer referenced by the current release. Historical queries after
 purge fail clearly. Preview the removal before committing it.
+
+### Proposed SQLite schema
+
+This is the initial design for a new database, not a migration. Enable foreign
+keys on every connection and use `PRAGMA user_version` to identify the database
+format. A singleton settings row binds the database to one tenant and points
+to the current successfully imported release; it is `NULL` in an empty DB.
+
+```sql
+PRAGMA foreign_keys = ON;
+PRAGMA user_version = 1;
+
+CREATE TABLE releases (
+    release_id    TEXT PRIMARY KEY,
+    build_number  INTEGER NOT NULL,
+    release_date  TEXT NOT NULL,
+    manifest_json BLOB NOT NULL
+) STRICT;
+
+CREATE TABLE database_settings (
+    singleton          INTEGER PRIMARY KEY CHECK (singleton = 1),
+    tenant             TEXT NOT NULL,
+    current_release_id TEXT REFERENCES releases(release_id)
+) STRICT;
+
+CREATE TABLE dataset_content (
+    content_id    INTEGER PRIMARY KEY,
+    dataset_name  TEXT NOT NULL,
+    data_version  TEXT NOT NULL,
+    key_field     TEXT NOT NULL,
+    key_type      TEXT NOT NULL CHECK (key_type IN ('integer', 'string')),
+    record_count  INTEGER NOT NULL CHECK (record_count >= 0),
+    UNIQUE (dataset_name, data_version),
+    UNIQUE (content_id, dataset_name),
+    UNIQUE (content_id, key_type)
+) STRICT;
+
+CREATE TABLE schemas (
+    schema_hash TEXT PRIMARY KEY,
+    schema_json BLOB NOT NULL
+) STRICT;
+
+CREATE TABLE release_datasets (
+    release_id   TEXT NOT NULL REFERENCES releases(release_id),
+    dataset_name TEXT NOT NULL,
+    content_id   INTEGER NOT NULL,
+    schema_hash  TEXT NOT NULL REFERENCES schemas(schema_hash),
+    PRIMARY KEY (release_id, dataset_name),
+    FOREIGN KEY (content_id, dataset_name)
+        REFERENCES dataset_content(content_id, dataset_name)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE records_int (
+    content_id INTEGER NOT NULL,
+    key_type   TEXT NOT NULL DEFAULT 'integer' CHECK (key_type = 'integer'),
+    record_key INTEGER NOT NULL,
+    record_json BLOB NOT NULL,
+    published  INTEGER CHECK (published IN (0, 1)),
+    PRIMARY KEY (content_id, record_key),
+    FOREIGN KEY (content_id, key_type)
+        REFERENCES dataset_content(content_id, key_type)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE records_str (
+    content_id INTEGER NOT NULL,
+    key_type   TEXT NOT NULL DEFAULT 'string' CHECK (key_type = 'string'),
+    record_key TEXT NOT NULL,
+    record_json BLOB NOT NULL,
+    published  INTEGER CHECK (published IN (0, 1)),
+    PRIMARY KEY (content_id, record_key),
+    FOREIGN KEY (content_id, key_type)
+        REFERENCES dataset_content(content_id, key_type)
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX records_int_published ON records_int (content_id, published);
+CREATE INDEX records_str_published ON records_str (content_id, published);
+CREATE INDEX release_datasets_content ON release_datasets (content_id);
+CREATE INDEX release_datasets_schema ON release_datasets (schema_hash);
+```
+
+- Store the original manifest and schema JSON bytes. Identify a schema by the
+  SHA-256 hex digest of its bytes and verify byte equality before reusing a
+  matching hash. Equivalent JSON with different bytes may be stored separately.
+- Store each full record as msgspec-encoded JSON bytes. The two record tables'
+  composite foreign keys enforce agreement with the content's key type; their
+  primary keys enforce unique keys within a dataset version. `published` is
+  `1`, `0`, or `NULL` for true, false, or absent respectively.
+- `release_datasets` maps every manifest table to its content and its
+  release-specific schema. The application validates that the schema's
+  `x-sde-key` and key type agree with `dataset_content`, and that its table
+  membership and record counts match the imported snapshot.
+- With this schema, a changed key field or type for an existing dataset/data
+  version is rejected explicitly. Supporting multiple key indexes for the
+  same content would require a separate design; do not overwrite the old
+  index and invalidate historical releases.
+- Complete staging and validation before the transaction that inserts the
+  release and its membership and switches `current_release_id`. Enforce
+  foreign keys and serialize writers. Purge old memberships and releases
+  first, then unreferenced records, content, and schemas in one transaction;
+  never delete content referenced by the retained current release.
 
 ## Proposed public Python API
 
@@ -241,7 +345,11 @@ stdout so callers can redirect them to files.
    default and historical queries; local import versus sync; failed and
    interrupted updates; malformed or incomplete input; idempotency; tenant
    mismatch; concurrent writers; and preview/apply purge with shared content.
-   Exercise CLI/API parity, JSON output, exit statuses, and progress on stderr.
+   Compare the complete current snapshot after an incremental sync to an
+   independent full import of the same release: manifest, schemas, dataset
+   membership, keys, and decoded records must match logically. Repeat the
+   comparison after purging history. Exercise CLI/API parity, JSON output,
+   exit statuses, and progress on stderr.
 6. Test with Python 3.15 using focused pytest runs, then appropriate project
    lint/format checks. As an optional manual integration check, download a
    real full release, verify manifest/table/schema counts and representative
