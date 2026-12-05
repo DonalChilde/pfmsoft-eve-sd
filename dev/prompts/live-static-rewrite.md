@@ -110,27 +110,53 @@ version does not, store the new schema association. If the key declaration or
 type changes, revalidate and reindex the reused content against the new schema
 or fail explicitly; never reuse an incompatible index.
 
-The current release is the latest **successfully imported** snapshot, not an
-independently selected latest version of each dataset. Default queries use
-that complete snapshot. An explicit release selects a retained local snapshot.
+The current release is the active, successfully imported snapshot, not an
+independently selected latest version of each dataset. A successful import or
+sync normally advances it; an explicit rollback can select an older retained
+snapshot. Default queries use the current complete snapshot. An explicit
+release selects a retained local snapshot without changing current.
 For that release, the current manifest, schemas, dataset membership, keys,
 and decoded records must be logically equivalent to an independent full
 download of the same pinned release. Byte-for-byte JSONL identity and a
 snapshot export command are not required.
 Import/sync must not silently replace current with an older release; reject an
 older import while allowing an idempotent re-import of the same snapshot.
-Preserve full historical snapshots locally until an explicit purge. Purge
-keeps the current release and its required data and schemas, removes older
-release associations and manifests, and garbage-collects only content and
-schemas no longer referenced by the current release. Historical queries after
-purge fail clearly. Preview the removal before committing it.
+Re-importing an already retained release does not change current. Order
+releases by normalized UTC release date, breaking ties by release ID.
+
+### Rollback and retention
+
+- Roll back explicitly to an earlier retained release without network access.
+  Verify that the target snapshot and its referenced content are intact, then
+  atomically switch `current_release_id`. Leave all releases and data in
+  place. Selecting current is a no-op; an unknown, purged, newer, incomplete,
+  or corrupt target fails without changing current.
+- A normal sync after rollback advances current to remote latest again,
+  including when that release is already retained. Reuse its intact content
+  without redownloading it; do not treat an already retained release as a
+  reason to leave the rolled-back release active. A remote latest older than
+  current is an error, not an implicit rollback.
+- Purge is separate from rollback and requires an explicit scope relative to
+  current: `older`, `newer`, or `all` other releases. After rollback, use
+  `newer` to remove only later releases and keep current and older history.
+  Use `all` when the goal is to keep exactly one complete current snapshot.
+  Always preview by default; applying a purge removes selected release
+  associations and manifests and garbage-collects content and schemas only
+  when no retained release references them. Historical queries for purged
+  releases fail clearly.
+- Integrity checks can detect accidental local damage, not determine whether
+  upstream data was semantically wrong. A rollback cannot fix content shared
+  with the target release or recover an older release that was never retained
+  or has been purged. If target content is damaged or missing, fail explicitly;
+  recovery requires an intact backup or a still-available upstream release.
+  Do not silently reselect the broken release or claim a successful repair.
 
 ### Proposed SQLite schema
 
 This is the initial design for a new database, not a migration. Enable foreign
 keys on every connection and use `PRAGMA user_version` to identify the database
 format. A singleton settings row binds the database to one tenant and points
-to the current successfully imported release; it is `NULL` in an empty DB.
+to the active retained release; it is `NULL` in an empty DB.
 
 ```sql
 PRAGMA foreign_keys = ON;
@@ -140,7 +166,8 @@ CREATE TABLE releases (
     release_id    TEXT PRIMARY KEY,
     build_number  INTEGER NOT NULL,
     release_date  TEXT NOT NULL,
-    manifest_json BLOB NOT NULL
+    manifest_json BLOB NOT NULL,
+    manifest_hash TEXT NOT NULL
 ) STRICT;
 
 CREATE TABLE database_settings (
@@ -156,6 +183,7 @@ CREATE TABLE dataset_content (
     key_field     TEXT NOT NULL,
     key_type      TEXT NOT NULL CHECK (key_type IN ('integer', 'string')),
     record_count  INTEGER NOT NULL CHECK (record_count >= 0),
+    content_hash  TEXT NOT NULL,
     UNIQUE (dataset_name, data_version),
     UNIQUE (content_id, dataset_name),
     UNIQUE (content_id, key_type)
@@ -207,6 +235,15 @@ CREATE INDEX release_datasets_schema ON release_datasets (schema_hash);
 - Store the original manifest and schema JSON bytes. Identify a schema by the
   SHA-256 hex digest of its bytes and verify byte equality before reusing a
   matching hash. Equivalent JSON with different bytes may be stored separately.
+- Store a SHA-256 digest of the manifest bytes and a SHA-256 integrity digest
+  for each dataset content at import. Define the latter over a deterministic,
+  length-delimited encoding of dataset name, version, key metadata, count, and
+  every `(typed key, record bytes, published value)` in key order. Rollback
+  recomputes these digests and schema hashes, verifies manifest membership,
+  metadata, record counts and key declarations, and rejects inconsistencies
+  before switching current. Verify retained content before reusing it for sync.
+  These checks detect accidental damage; they are not authentication against
+  a party that can modify both the stored data and its digest.
 - Store each full record as msgspec-encoded JSON bytes. The two record tables'
   composite foreign keys enforce agreement with the content's key type; their
   primary keys enforce unique keys within a dataset version. `published` is
@@ -220,10 +257,11 @@ CREATE INDEX release_datasets_schema ON release_datasets (schema_hash);
   same content would require a separate design; do not overwrite the old
   index and invalidate historical releases.
 - Complete staging and validation before the transaction that inserts the
-  release and its membership and switches `current_release_id`. Enforce
-  foreign keys and serialize writers. Purge old memberships and releases
+  release and its membership and switches `current_release_id`. Perform
+  rollback validation and pointer update in a consistent transaction; serialize
+  writers and enforce foreign keys. Purge selected memberships and releases
   first, then unreferenced records, content, and schemas in one transaction;
-  never delete content referenced by the retained current release.
+  never delete content referenced by any retained release.
 
 ## Proposed public Python API
 
@@ -258,8 +296,9 @@ with SdeDatabase.open(Path("./sde.db")) as db:
     record = db.get_record("types", 587)
     page = db.get_records("types", limit=50, offset=0)
     old_page = db.get_records("types", release="20261201T110701Z")
-    preview = db.purge_history(dry_run=True)
-    # db.purge_history(dry_run=False)  # explicitly destructive
+    rollback = db.rollback(release="20261201T110701Z")
+    preview = db.purge_history(scope="newer", dry_run=True)
+    # db.purge_history(scope="newer", dry_run=False)  # explicitly destructive
 ```
 
 Contract details:
@@ -281,18 +320,24 @@ Contract details:
   requests raise explicit exceptions; a missing record is not an invalid key.
   Numeric-looking string keys remain strings.
 - `sync()` and `import_release()` return a summary including release ID and
-  added, changed, reused, and removed dataset names. Repeating an identical
-  release is a no-op; conflicting metadata for an existing release is an
-  error. A manifest is the authority for removed datasets.
+  added, changed, reused, and removed dataset names. Re-importing an identical
+  release is a no-op. Syncing an already retained remote latest switches
+  current to it when necessary; otherwise it is a no-op. Conflicting metadata
+  for an existing release is an error. A manifest is the authority for removed
+  datasets.
 - `freshness()` compares the local current manifest to a freshly fetched
   remote manifest without importing data. Report local/remote release IDs and
   builds and per-dataset `added`, `removed`, `changed`, or `unchanged` based
   on membership and data version. These statuses describe local-to-remote
   changes; they do not claim schema freshness when schemas have not been
   compared. Report an empty database explicitly, rather than as up to date.
-- `purge_history(dry_run=True)` reports release IDs and reclaimable content;
-  the default is non-destructive. Explicitly document that upstream retention
-  may make purged historical snapshots impossible to recover.
+- `rollback(*, release)` returns the previous and newly active release IDs;
+  it does not delete history. It raises an explicit error if the requested
+  target cannot be safely activated.
+- `purge_history(*, scope, dry_run=True)` requires `scope` to be `older`,
+  `newer`, or `all`, and reports release IDs and reclaimable content; the
+  default is non-destructive. Explicitly document that upstream retention may
+  make purged historical snapshots impossible to recover.
 
 ## Proposed CLI
 
@@ -311,6 +356,7 @@ existing database rather than implicitly creating one.
 | `eve-sd db init --db ./sde.db --tenant tranquility` | Create an empty database; refuse an existing path. |
 | `eve-sd db import --db ./sde.db --from ./sde/<release>` | Import a complete local release. |
 | `eve-sd db sync --db ./sde.db` | Incrementally synchronize the latest release for the database tenant. |
+| `eve-sd db rollback --db ./sde.db --release <id>` | Atomically activate an intact earlier local release; keep history. |
 | `eve-sd db freshness --db ./sde.db` | Compare the local current release with remote latest; do not modify the DB. |
 | `eve-sd db releases --db ./sde.db` | List retained local releases. |
 | `eve-sd db release --db ./sde.db [--release <id>]` | Show a full stored manifest; default to current. |
@@ -319,7 +365,7 @@ existing database rather than implicitly creating one.
 | `eve-sd db count --db ./sde.db --dataset types [--release <id>]` | Count records. |
 | `eve-sd db get --db ./sde.db --dataset types --key 587 [--release <id>]` | Fetch one record; parse the key according to the dataset schema. |
 | `eve-sd db records --db ./sde.db --dataset types [--limit 100] [--offset 0] [--release <id>]` | Return ordered `(key, record)` pairs as a JSON array. |
-| `eve-sd db purge --db ./sde.db [--apply]` | Preview by default; `--apply` removes history as described above. |
+| `eve-sd db purge --db ./sde.db --scope newer [--apply]` | Preview removing only releases newer than current; `--apply` executes it. `--scope older` or `--scope all` selects a different explicit scope. |
 
 `db get` emits the record object; a missing record is an error with a nonzero
 exit status. Other query commands emit arrays or objects corresponding to the
@@ -334,7 +380,7 @@ stdout so callers can redirect them to files.
    schemas for supported keys; retain representative fixtures.
 2. Implement bounded, release-pinned downloads and offline import, then direct
    incremental sync. Make snapshot publication atomic and preserve history.
-3. Implement release-aware queries, freshness, and
+3. Implement release-aware queries, freshness, rollback, and
    preview/apply history purge. Add the CLI as a thin adapter around the API.
 4. Remove obsolete archive/format/schema-report functionality and update
    README, in-app documentation, dependencies, and migration/rebuild guidance.
@@ -344,7 +390,11 @@ stdout so callers can redirect them to files.
    datasets; string/integer keys; missing/false/true publication values;
    default and historical queries; local import versus sync; failed and
    interrupted updates; malformed or incomplete input; idempotency; tenant
-   mismatch; concurrent writers; and preview/apply purge with shared content.
+   mismatch; concurrent writers; rollback to a retained release, including
+   changed, unchanged, added, and removed datasets; intact versus damaged
+   target data; sync after rollback; and preview/apply purge in each scope with
+   shared content. Verify rollback followed by `scope="newer"` keeps older
+   history and that a failed rollback leaves current unchanged.
    Compare the complete current snapshot after an incremental sync to an
    independent full import of the same release: manifest, schemas, dataset
    membership, keys, and decoded records must match logically. Repeat the
