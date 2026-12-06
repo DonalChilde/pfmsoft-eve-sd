@@ -9,6 +9,46 @@ The CLI entrypoint is `eve-sd`.
 eve-sd --help
 ```
 
+## Rewrite CLI (in progress)
+
+The current CLI supports remote discovery and complete release downloads:
+
+```bash
+eve-sd remote tenants
+eve-sd remote releases --tenant tranquility
+eve-sd remote release --release latest
+eve-sd download --to ./sde --release latest
+```
+
+Commands write JSON to stdout and errors or download progress to stderr.
+Use `--quiet` with `download` to suppress progress. Database commands are not
+implemented in the rewrite CLI yet; use the release-aware Python API below.
+
+To embed the commands in another Typer application, import
+`pfmsoft.eve_sd.cli.app` and add it with `add_typer`. The host application is
+responsible for configuring logging and providing an `EveSDSettings` instance
+in its context object under `SETTINGS_KEY`:
+
+```python
+import typer
+
+from pfmsoft.eve_sd.cli import app as eve_sd_app
+from pfmsoft.eve_sd.settings import SETTINGS_KEY, get_settings
+
+app = typer.Typer()
+
+@app.callback()
+def configure(ctx: typer.Context) -> None:
+    ctx.ensure_object(dict)[SETTINGS_KEY] = get_settings()
+
+app.add_typer(eve_sd_app, name="eve-sd")
+```
+
+The reusable app does not configure logging or initialize settings itself.
+
+The archive-based CLI examples in the following sections describe the legacy
+implementation and are not available in the rewrite CLI.
+
 ## What This App Does
 
 Core capabilities:

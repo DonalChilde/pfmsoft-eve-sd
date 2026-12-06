@@ -1,0 +1,106 @@
+"""Tests for shared CLI initialization."""
+
+from pathlib import Path
+from unittest.mock import MagicMock, Mock
+
+import pytest
+import typer
+from typer.testing import CliRunner
+
+from pfmsoft.eve_sd.cli import main_typer
+from pfmsoft.eve_sd.cli.main_typer import app
+from pfmsoft.eve_sd.settings import SETTINGS_KEY, EveSDSettings
+
+
+def test_root_callback_initializes_settings_and_logging_for_subcommands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The root context exposes the initialized settings to nested commands."""
+    settings = EveSDSettings(
+        application_directory=tmp_path,
+        logging_directory=tmp_path / "logs",
+    )
+    load = Mock(return_value=settings)
+    setup = Mock()
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.main_typer.get_settings", load)
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.main_typer.setup_logging", setup)
+
+    probe = typer.Typer(callback=main_typer.default_options)
+    nested = typer.Typer()
+
+    @nested.command()
+    def check(ctx: typer.Context) -> None:
+        assert ctx.find_root().obj[SETTINGS_KEY] is settings
+        typer.echo("ok")
+
+    probe.add_typer(nested, name="nested")
+    result = CliRunner().invoke(probe, ["nested", "check"])
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.strip() == "ok"
+    load.assert_called_once_with()
+    setup.assert_called_once_with(log_dir=settings.logging_directory)
+
+
+def test_initialization_failure_is_reported_on_stderr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Settings failures stop execution and produce a diagnostic."""
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.main_typer.get_settings",
+        Mock(side_effect=OSError("cannot initialize settings")),
+    )
+
+    result = CliRunner().invoke(app, ["remote", "tenants"])
+
+    assert result.exit_code != 0
+    assert result.stdout == ""
+    assert "cannot initialize settings" in result.stderr
+
+
+def test_embedded_app_uses_host_context_without_initialization(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reusable app inherits host settings without configuring logging."""
+    from pfmsoft.eve_sd.cli import app as reusable_app
+
+    settings = EveSDSettings(tmp_path, tmp_path / "logs")
+    host_context = {SETTINGS_KEY: settings, "host": "preserved"}
+    load = Mock(side_effect=AssertionError("embedded app loaded settings"))
+    setup = Mock(side_effect=AssertionError("embedded app configured logging"))
+    monkeypatch.setattr(main_typer, "get_settings", load)
+    monkeypatch.setattr(main_typer, "setup_logging", setup)
+    monkeypatch.setattr(
+        reusable_app, "registered_commands", list(reusable_app.registered_commands)
+    )
+
+    @reusable_app.command(name="context-probe")
+    def context_probe(ctx: typer.Context) -> None:
+        assert ctx.obj is host_context
+        assert ctx.obj[SETTINGS_KEY] is settings
+        typer.echo(ctx.obj["host"])
+
+    host = typer.Typer()
+
+    @host.callback()
+    def initialize_host(ctx: typer.Context) -> None:
+        ctx.obj = host_context
+
+    host.add_typer(reusable_app, name="eve-sd")
+    result = CliRunner().invoke(host, ["eve-sd", "context-probe"])
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.strip() == "preserved"
+
+    client = MagicMock()
+    client.__enter__.return_value = client
+    client.list_tenants.return_value = []
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.remote.SdeClient", Mock(return_value=client)
+    )
+    result = CliRunner().invoke(host, ["eve-sd", "remote", "tenants"])
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.strip() == "[]"
+    load.assert_not_called()
+    setup.assert_not_called()
