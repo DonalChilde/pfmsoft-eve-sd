@@ -1,4 +1,10 @@
-"""Incremental synchronization of remote releases into a local database."""
+"""Incrementally synchronize the remote latest release into a local database.
+
+Only JSONL for missing dataset/version pairs is downloaded; the release
+manifest and schemas are fetched for every sync. A private staging directory
+is used and always removed. The database is changed only after the complete
+release is validated and ready for atomic publication.
+"""
 
 from __future__ import annotations
 
@@ -24,7 +30,12 @@ def sync_database(
     *,
     progress: Callable[[DownloadProgress], None] | None = None,
 ) -> ImportSummary:
-    """Fetch and atomically publish latest, downloading only missing data."""
+    """Fetch latest and atomically publish it, downloading only missing data.
+
+    The database and client must be bound to the same tenant. The optional
+    callback reports each downloaded asset; callers such as the CLI may omit
+    it when they need machine-readable output without progress messages.
+    """
     if database.tenant != client.tenant:
         raise TenantMismatchError(
             f"Database tenant is {database.tenant!r}, not client tenant "

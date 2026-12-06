@@ -11,7 +11,12 @@ from httpx2 import Client, MockTransport, Request, Response
 
 from pfmsoft.eve_sd import SdeClient, SdeDatabase
 from pfmsoft.eve_sd.errors import DownloadError, RemoteError
-from pfmsoft.eve_sd.settings import DEFAULT_TENANT, RELEASE_URL, SERVICE_ROOT_URL
+from pfmsoft.eve_sd.settings import (
+    DEFAULT_TENANT,
+    RELEASE_URL,
+    SERVICE_ROOT_URL,
+    USER_AGENT,
+)
 
 MANIFEST = {
     "release": "release-1",
@@ -49,6 +54,36 @@ def test_client_defaults_use_settings_constants() -> None:
     with _client(lambda _request: Response(200)) as sde:
         assert sde.tenant == DEFAULT_TENANT
         assert sde.service_root_url == SERVICE_ROOT_URL
+
+
+def test_requests_use_project_user_agent_without_mutating_injected_client(
+    tmp_path: Path,
+) -> None:
+    """Metadata, asset, and redirected requests identify eve-sd."""
+    requests: list[tuple[str, str]] = []
+
+    def handler(request: Request) -> Response:
+        requests.append((request.url.path, request.headers["User-Agent"]))
+        if request.url.path.endswith("/latest/"):
+            return Response(200, json=MANIFEST)
+        if request.url.path.endswith("/types.schema.json"):
+            return Response(302, headers={"Location": "https://cdn.example/schema"})
+        return Response(200, content=b"data")
+
+    with Client(
+        transport=MockTransport(handler), headers={"User-Agent": "caller-agent"}
+    ) as http_client:
+        with SdeClient(client=http_client) as sde:
+            sde.download_release(tmp_path)
+        assert http_client.headers["User-Agent"] == "caller-agent"
+
+    assert {path for path, _ in requests} == {
+        "/tranquility/latest/",
+        "/release-1/types.jsonl",
+        "/release-1/types.schema.json",
+        "/schema",
+    }
+    assert all(user_agent == USER_AGENT for _, user_agent in requests)
 
 
 def test_list_tenants_and_releases() -> None:

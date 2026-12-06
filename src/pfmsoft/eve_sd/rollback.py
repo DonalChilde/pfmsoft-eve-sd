@@ -1,4 +1,10 @@
-"""Atomic selection of an intact earlier local release."""
+"""Atomically activate an intact earlier local release.
+
+Rollback changes only the current-release pointer; it deliberately preserves
+all retained releases and their data. A target must not be newer than current
+and must pass the same manifest, schema, membership, and record-integrity
+checks used when publishing releases.
+"""
 
 from __future__ import annotations
 
@@ -21,7 +27,25 @@ if TYPE_CHECKING:
 
 
 def rollback_database(database: SdeDatabase, *, release: str) -> RollbackResult:
-    """Verify an earlier retained snapshot and atomically activate it."""
+    """Verify and activate an earlier retained snapshot in one transaction.
+
+    Selecting the already-current release is a verified no-op. Unknown,
+    newer, or damaged releases leave the current pointer unchanged.
+
+    Args:
+        database: Open database whose active release will be changed.
+        release: Retained release ID to verify and activate.
+
+    Returns:
+        The previous and new current release IDs.
+
+    Raises:
+        ValueError: If the release ID is empty.
+        ReleaseNotFoundError: If the target is not retained.
+        RollbackError: If there is no current release or the target is newer.
+        ReleaseIntegrityError: If the current or target snapshot is damaged.
+        DatabaseError: If database metadata is invalid or the update fails.
+    """
     if not isinstance(release, str) or not release:
         raise ValueError("release must be a non-empty string.")
 

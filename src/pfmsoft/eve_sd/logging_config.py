@@ -1,7 +1,12 @@
-"""Central logging configuration for eve-sd.
+"""Central logging configuration for the standalone eve-sd application.
 
-The ``setup_logging`` function installs a ``dictConfig`` with rotating file
-handlers for info/warning output and a console handler for critical messages.
+The root logger writes INFO+ messages to ``rotating_info.log``, WARNING+
+messages to ``rotating_warn.log``, and CRITICAL+ messages to the console.
+``dictConfig`` also creates ``debug.log`` from a configured handler that is
+not attached to the root logger. Calling :func:`setup_logging` creates these
+files and the log directory, even when a command's result is JSON on stdout.
+Embedding applications own their logging configuration and should not call
+this setup implicitly through the reusable CLI app.
 """
 
 import logging
@@ -24,6 +29,7 @@ def setup_logging(log_dir: Path) -> None:
         - root logger level to ``DEBUG``
         - rotating file logs for INFO and WARNING+
         - console output at ``CRITICAL`` level
+    - log directory and configured log files are created during setup level
     """
     log_dir.mkdir(parents=True, exist_ok=True)
 

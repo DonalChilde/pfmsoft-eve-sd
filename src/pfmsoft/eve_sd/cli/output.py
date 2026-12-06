@@ -1,4 +1,10 @@
-"""JSON output and error handling shared by CLI commands."""
+"""Shared JSON serialization, progress reporting, and expected-error handling.
+
+Structured command results are written only to stdout. Download progress and
+expected operational diagnostics use stderr, preserving stdout for redirection
+and pipelines. Unexpected exceptions are deliberately not converted into
+success-shaped output or silently swallowed.
+"""
 
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -11,6 +17,7 @@ from pfmsoft.eve_sd.errors import SdeError
 from pfmsoft.eve_sd.models import DownloadProgress
 
 DEFAULT_INDENT = 2
+"""Default JSON indentation used by every structured-output command."""
 IndentOption = Annotated[
     int,
     typer.Option(
@@ -20,6 +27,7 @@ IndentOption = Annotated[
 ]
 
 _JSON_ENCODER = msgspec.json.Encoder()
+"""Reusable CLI encoder; presentation formatting is separate from stored data."""
 
 
 def write_json(value: object, *, indent: int) -> None:
@@ -27,8 +35,8 @@ def write_json(value: object, *, indent: int) -> None:
 
     Args:
         value: Value supported by msgspec JSON encoding.
-        indent: Spaces per indentation level; 0 writes one spaced line and a
-            negative value writes compact JSON.
+        indent: Spaces per indentation level. Zero writes one line with
+            separator spaces; a negative value strips unnecessary whitespace.
     """
     content = _JSON_ENCODER.encode(value)
     if indent >= 0:
@@ -47,7 +55,14 @@ def show_download_progress(progress: DownloadProgress) -> None:
 
 @contextmanager
 def report_errors() -> Generator[None]:
-    """Report expected operation errors on stderr with a nonzero exit status."""
+    """Translate expected operation failures to stderr and exit status 1.
+
+    Only domain errors, OS errors, and invalid-value errors are intercepted.
+    Programming errors propagate normally to avoid masking defects.
+
+    Raises:
+        typer.Exit: With status 1 when an expected operation error is caught.
+    """
     try:
         yield
     except (SdeError, OSError, ValueError) as error:

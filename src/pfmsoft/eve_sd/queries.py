@@ -1,4 +1,11 @@
-"""Release-aware query operations for the local SDE database."""
+"""Release-aware read operations for the local SDE database.
+
+These functions implement :class:`SdeDatabase` query methods. An omitted
+release selector resolves to the current snapshot; an explicit selector must
+refer to a retained release. Dataset reads validate the stored schema and
+index metadata before returning data, and record keys remain typed as declared
+by that schema.
+"""
 
 from __future__ import annotations
 

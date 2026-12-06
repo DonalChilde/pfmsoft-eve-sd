@@ -1,4 +1,10 @@
-"""Domain exceptions for the rewrite-era eve-sd API."""
+"""Domain exceptions raised by the rewrite-era eve-sd API.
+
+All expected library errors derive from :class:`SdeError`. The subclasses
+separate invalid upstream data, download/import failures, and database
+integrity/selection failures so callers can handle a specific condition or
+report all expected operation errors at the CLI boundary.
+"""
 
 
 class SdeError(Exception):

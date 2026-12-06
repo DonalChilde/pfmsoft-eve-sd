@@ -1,4 +1,11 @@
-"""Commands for creating and updating a local SDE database."""
+"""Typer adapters for local SDE database operations.
+
+``db init`` is the only command that creates a database file; it creates
+missing parent directories and refuses to replace an existing path. All other
+commands open an existing database. Results are JSON on stdout and expected
+operation errors are diagnostics on stderr. Query release selectors default
+to the current snapshot; ``--release`` selects a retained historical snapshot.
+"""
 
 from pathlib import Path
 from typing import Annotated
@@ -35,7 +42,11 @@ def init(
     ] = DEFAULT_TENANT,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Create an empty database; refuse an existing path."""
+    """Create an empty tenant database and refuse to replace an existing file.
+
+    The database API creates missing parent directories. The JSON result
+    reports the resolved tenant and destination path.
+    """
     with report_errors(), SdeDatabase.create(db, tenant=tenant) as database:
         write_json(
             {"database": str(database.path), "tenant": database.tenant}, indent=indent
@@ -55,7 +66,12 @@ def import_release(
     ],
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Import a complete local release."""
+    """Import a complete release from local files without contacting the service.
+
+    The database must already exist, and ``--from`` must point to a complete
+    release download. Validation and publication are atomic; stdout contains
+    the dataset change summary.
+    """
     with report_errors(), SdeDatabase.open(db) as database:
         write_json(database.import_release(source), indent=indent)
 
@@ -76,7 +92,11 @@ def sync(
 
 @app.command()
 def freshness(db: DatabaseOption, indent: IndentOption = DEFAULT_INDENT) -> None:
-    """Compare the local current release with remote latest without syncing."""
+    """Compare local current data versions with remote latest without syncing.
+
+    The result reports dataset membership and version changes. It does not
+    compare remote schemas or modify the database.
+    """
     with (
         report_errors(),
         SdeDatabase.open(db) as database,
@@ -98,7 +118,11 @@ def release(
     release: ReleaseOption = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Show a complete stored release manifest."""
+    """Show the complete stored manifest for current or selected release.
+
+    With no ``--release``, the current snapshot is selected. The raw manifest
+    is emitted so fields unknown to this eve-sd version are preserved.
+    """
     with report_errors(), SdeDatabase.open(db) as database:
         write_json(database.get_release(release).raw, indent=indent)
 
@@ -109,7 +133,11 @@ def datasets(
     release: ReleaseOption = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """List datasets and index metadata for a release."""
+    """List datasets and local index metadata for a release snapshot.
+
+    The optional release selector defaults to current; record bodies are not
+    included in this listing.
+    """
     with report_errors(), SdeDatabase.open(db) as database:
         write_json(database.list_datasets(release), indent=indent)
 
@@ -121,7 +149,7 @@ def schema(
     release: ReleaseOption = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Show the stored JSON schema for a dataset."""
+    """Show the complete stored upstream JSON schema for one dataset."""
     with report_errors(), SdeDatabase.open(db) as database:
         write_json(database.get_schema(dataset, release=release), indent=indent)
 
@@ -133,7 +161,7 @@ def count(
     release: ReleaseOption = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Count the records in a dataset."""
+    """Count indexed records in one dataset and selected release."""
     with report_errors(), SdeDatabase.open(db) as database:
         write_json(database.count(dataset, release=release), indent=indent)
 
@@ -149,7 +177,15 @@ def get(
     release: ReleaseOption = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Fetch one record; a missing record is an error."""
+    """Fetch one record using the dataset's declared integer or string key.
+
+    The CLI parses the text key according to the selected dataset schema. A
+    missing record is an error with a nonzero exit; only the record object is
+    written to stdout on success.
+
+    Raises:
+        typer.Exit: If the record is missing.
+    """
     with report_errors(), SdeDatabase.open(db) as database:
         typed_key = _parse_key(database, dataset=dataset, key=key, release=release)
         record = database.get_record(dataset, typed_key, release=release)
@@ -175,7 +211,11 @@ def records(
     ] = 0,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """List an ordered page of [key, record] pairs."""
+    """List a page of records as ordered ``[key, record]`` pairs.
+
+    Keys are sorted by SQLite according to their declared integer or string
+    type. ``limit`` must be positive and ``offset`` non-negative.
+    """
     with report_errors(), SdeDatabase.open(db) as database:
         write_json(
             database.get_records(dataset, release=release, limit=limit, offset=offset),
@@ -191,7 +231,10 @@ def rollback(
     ],
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Activate an intact earlier release without deleting history."""
+    """Activate an intact earlier retained release without deleting history.
+
+    The API verifies the target before changing the current-release pointer.
+    """
     with report_errors(), SdeDatabase.open(db) as database:
         write_json(database.rollback(release=release), indent=indent)
 
@@ -212,7 +255,12 @@ def retain(
     ] = False,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Preview or apply an inclusive retained release range."""
+    """Preview or apply retention for an inclusive release range.
+
+    ``--current`` becomes active and ``--oldest`` through it are retained.
+    Without ``--apply``, the command only reports releases and unreferenced
+    data that would be removed.
+    """
     with report_errors(), SdeDatabase.open(db) as database:
         result = database.retain_release_range(
             current=current,
@@ -227,7 +275,17 @@ def _parse_key(
 ) -> int | str:
     """Convert a command-line key to the dataset's declared key type.
 
-    Unknown datasets return the key unchanged so the query reports them.
+    Integer-key datasets require text accepted by ``int``; string keys are
+    passed through unchanged. Unknown datasets return the text unchanged so
+    the database query raises the canonical dataset-not-found error.
+
+    Returns:
+        The key converted to ``int`` for an integer-key dataset, or unchanged
+        as ``str`` for a string-key or unknown dataset.
+
+    Raises:
+        InvalidRecordKeyError: If an integer-key dataset receives non-integer
+            text.
     """
     key_types = {
         summary.name: summary.key_type for summary in database.list_datasets(release)

@@ -1,4 +1,9 @@
-"""Comparison of a local current release with remote latest."""
+"""Compare local current data versions with the remote latest manifest.
+
+Freshness is a metadata comparison, not a sync or integrity repair. It checks
+dataset membership and upstream data versions only; it does not compare
+schemas or record content. An empty local database is represented explicitly.
+"""
 
 from __future__ import annotations
 
@@ -27,7 +32,25 @@ def compare_freshness(
     database: SdeDatabase,
     client: SdeClient,
 ) -> FreshnessReport:
-    """Fetch remote latest and compare dataset membership and versions."""
+    """Fetch remote latest and classify local-to-remote dataset changes.
+
+    The client and database must use the same tenant. ``added`` and ``removed``
+    indicate membership changes; ``changed`` and ``unchanged`` compare data
+    versions. The remote schema is not compared, so ``unchanged`` does not
+    guarantee schema equivalence.
+
+    Args:
+        database: Open database whose current release is inspected.
+        client: Client configured for the same tenant.
+
+    Returns:
+        Local/remote release metadata and sorted per-dataset statuses.
+
+    Raises:
+        TenantMismatchError: If database and client tenants differ.
+        RemoteError: If latest metadata cannot be fetched or parsed.
+        DatabaseError: If stored current-release metadata is invalid.
+    """
     if database.tenant != client.tenant:
         raise TenantMismatchError(
             f"Database tenant is {database.tenant!r}, not client tenant "

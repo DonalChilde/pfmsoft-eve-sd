@@ -1,4 +1,11 @@
-"""Command for downloading a complete remote release."""
+"""Typer command for downloading one complete remote release.
+
+The client creates the output root and publishes the selected release in a
+release-ID subdirectory. Existing release directories are never overwritten.
+JSON results and errors are kept separate from optional asset progress:
+results go to stdout, progress to stderr, and ``--quiet``/``-q`` suppresses
+only progress.
+"""
 
 from pathlib import Path
 from typing import Annotated
@@ -32,7 +39,7 @@ def download(
     ] = False,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Download a complete release and its schemas."""
+    """Download all JSONL datasets and schemas for one release."""
     with report_errors(), SdeClient(tenant=tenant) as client:
         directory = client.download_release(
             to,

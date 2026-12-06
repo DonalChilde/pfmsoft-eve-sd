@@ -1,4 +1,10 @@
-"""Public API for downloading and querying EVE Online static data."""
+"""Public API for downloading and querying EVE Online static data.
+
+The package exports the HTTP client, SQLite database facade, typed result
+models, manifest and record-schema parsers, and domain exceptions. Release
+import and query operations are methods on :class:`SdeDatabase`; downloads and
+remote discovery are methods on :class:`SdeClient`.
+"""
 
 from importlib.metadata import version
 

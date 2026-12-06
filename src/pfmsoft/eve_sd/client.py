@@ -1,4 +1,10 @@
-"""HTTP client for discovering and downloading EVE SDE releases."""
+"""HTTP client for discovering and downloading EVE SDE releases.
+
+Manifests are fetched and validated before asset URLs are trusted. Complete
+downloads are staged under the output root and atomically renamed into place;
+an existing release directory is never overwritten. Network retries are
+bounded, and asset downloads use a configurable concurrency limit.
+"""
 
 import os
 from collections.abc import Callable, Mapping
@@ -30,13 +36,22 @@ from pfmsoft.eve_sd.settings import (
     LATEST,
     RELEASE_URL,
     SERVICE_ROOT_URL,
+    USER_AGENT,
 )
 
 ProgressCallback = Callable[[DownloadProgress], None]
 
 
 class SdeClient:
-    """Discover remote SDE metadata and download complete pinned releases."""
+    """Discover remote SDE metadata and download complete pinned releases.
+
+    The instance is bound to one tenant. Release manifests are fetched from
+    that tenant, and their asset URLs pin all downloads to the selected
+    release. Injected HTTP clients remain caller-owned; clients created here
+    are closed by :meth:`close` or the context manager. Requests use the
+    application user agent, overriding an injected client's default for those
+    requests without changing its shared headers.
+    """
 
     def __init__(
         self,
@@ -51,8 +66,8 @@ class SdeClient:
 
         Args:
             tenant: Tenant used by release operations.
-            client: Optional reusable HTTP client, primarily for application
-                configuration and tests.
+            client: Optional reusable HTTP client. When supplied, it remains
+                caller-owned and is not closed by this instance.
             service_root_url: Root URL for the SDE HTTP service.
             max_concurrency: Maximum simultaneous asset downloads.
             max_retries: Retries for network errors and transient HTTP statuses.
@@ -145,6 +160,9 @@ class SdeClient:
                 created.
             release: ``"latest"`` or a retained release ID.
             progress: Optional callback invoked after each asset completes.
+                Callbacks run from the download coordinator, after each
+                successful asset. If a callback raises, the download fails
+                and the staged directory is discarded.
 
         Returns:
             Path to the published release directory.
@@ -224,7 +242,11 @@ class SdeClient:
         jobs: list[tuple[str, DownloadAssetType, str, Path]],
         progress: ProgressCallback | None,
     ) -> None:
-        """Download a bounded set of assets into a staging directory."""
+        """Download assets concurrently and report each successful completion.
+
+        On the first failure, pending futures are cancelled and the exception
+        is re-raised so the caller can discard the staging directory.
+        """
         with ThreadPoolExecutor(max_workers=self.max_concurrency) as executor:
             future_jobs = {
                 executor.submit(
@@ -268,7 +290,11 @@ class SdeClient:
         self.close()
 
     def _fetch_release_manifest(self, release: str) -> tuple[bytes, ReleaseManifest]:
-        """Fetch manifest bytes and parse the pinned release metadata."""
+        """Fetch and validate one manifest, retaining its original bytes.
+
+        ``latest`` resolves through the service's latest-manifest endpoint;
+        every other selector is URL-quoted and treated as a release ID.
+        """
         if not release:
             raise ValueError("release must be a non-empty string.")
         path_segment = LATEST if release == LATEST else quote(release, safe="")
@@ -277,10 +303,18 @@ class SdeClient:
         return content, parse_release_manifest(content)
 
     def _get_bytes(self, url: str, *, label: str) -> bytes:
-        """Fetch a complete, bounded-size metadata response with retries."""
+        """Fetch one complete metadata response with retryable failures.
+
+        Only network errors, HTTP 408/429, and HTTP 5xx responses are retried.
+        Other HTTP failures are surfaced immediately as :class:`RemoteError`.
+        Metadata responses are buffered in memory; release assets use the
+        streaming download path instead.
+        """
         for attempt in range(self.max_retries + 1):
             try:
-                response = self._client.get(url, follow_redirects=True)
+                response = self._client.get(
+                    url, follow_redirects=True, headers={"User-Agent": USER_AGENT}
+                )
                 response.raise_for_status()
                 return response.content
             except (HTTPStatusError, RequestError) as error:
@@ -292,7 +326,12 @@ class SdeClient:
         raise AssertionError("unreachable")
 
     def _download_asset(self, url: str, destination: Path) -> None:
-        """Stream one HTTP asset to its staging path with bounded retries."""
+        """Stream one asset to its staging path with bounded retries.
+
+        Asset bodies are written in chunks rather than buffered in memory.
+        Failed attempts are retried only for transient network or HTTP errors;
+        the enclosing staging directory is discarded if the operation fails.
+        """
         _validate_http_url(url, "asset URL")
         for attempt in range(self.max_retries + 1):
             try:
@@ -300,6 +339,7 @@ class SdeClient:
                     "GET",
                     url,
                     follow_redirects=True,
+                    headers={"User-Agent": USER_AGENT},
                 ) as response:
                     response.raise_for_status()
                     with destination.open("wb") as file:
@@ -319,7 +359,12 @@ def _make_download_jobs(
     *,
     data_names: set[str] | None = None,
 ) -> list[tuple[str, DownloadAssetType, str, Path]]:
-    """Create validated data/schema download jobs from manifest metadata."""
+    """Create validated data/schema jobs using paths under the release root.
+
+    Complete downloads include every JSONL file and schema. Incremental sync
+    passes ``data_names`` to select only missing or changed JSONL files; schemas
+    are always included so the new release's schema metadata is recorded.
+    """
     jobs: list[tuple[str, DownloadAssetType, str, Path]] = []
     for dataset_name, table in tables.items():
         _validate_path_component(dataset_name, "dataset name")

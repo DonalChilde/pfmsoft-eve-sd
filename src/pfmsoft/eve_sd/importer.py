@@ -1,4 +1,15 @@
-"""Validation and atomic publication of complete downloaded releases."""
+"""Validate, stage, and atomically publish complete SDE release snapshots.
+
+Release files are read from the download layout (manifest, ``data/*.jsonl``,
+and ``schemas/*.schema.json``). Records are streamed into a temporary SQLite
+database, where keys, publication flags, uniqueness, and content hashes are
+checked before one transaction publishes the snapshot. Dataset records are
+deduplicated by dataset name and upstream data version; schemas are stored
+separately so compatible schema-only changes can share record content.
+
+The importer validates only the schema declarations needed for indexing; it
+does not attempt general JSON Schema validation of every record.
+"""
 
 import hashlib
 import sqlite3
@@ -54,9 +65,10 @@ _SQLITE_INT_MAX = 2**63 - 1
 
 
 class _Digest(Protocol):
-    """Minimal interface needed from a hashlib digest."""
+    """Minimal hashlib interface used by the canonical dataset-content hash."""
 
-    def update(self, data: bytes, /) -> None: ...
+    def update(self, data: bytes, /) -> None:
+        """Add a byte sequence to the digest."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,7 +84,12 @@ class _StagedDataset:
 
 
 def import_release(database: SdeDatabase, directory: Path) -> ImportSummary:
-    """Validate a complete downloaded release and atomically publish it."""
+    """Validate and publish a complete offline release directory.
+
+    Unlike sync publication, this path requires every dataset JSONL file to be
+    present. It never silently moves the active release backward and does not
+    activate an already-retained release as a side effect.
+    """
     return _import_release(
         database,
         directory,
@@ -82,7 +99,13 @@ def import_release(database: SdeDatabase, directory: Path) -> ImportSummary:
 
 
 def import_sync_release(database: SdeDatabase, directory: Path) -> ImportSummary:
-    """Publish a sync staging directory, reusing verified stored data versions."""
+    """Publish a sync download, reusing verified data omitted from staging.
+
+    Sync may omit JSONL files whose dataset/version content is already stored.
+    The omitted content is reused only after matching stored content and schema
+    compatibility checks. If the release is already retained, it is verified
+    and may be reactivated without downloading its data again.
+    """
     return _import_release(
         database,
         directory,
@@ -95,7 +118,13 @@ def verify_stored_release(
     connection: sqlite3.Connection,
     release_id: str,
 ) -> ReleaseManifest:
-    """Verify a retained release manifest, membership, schemas, and records."""
+    """Verify a retained release manifest, membership, schemas, and records.
+
+    Hashes, manifest metadata, dataset membership, indexed key metadata,
+    schemas, record counts, and canonical record-content hashes must agree.
+    This integrity check is used before rollback or retention can select a
+    release as current.
+    """
     try:
         release_row = connection.execute(
             """
@@ -222,7 +251,12 @@ def _import_release(
     reuse_stored_content: bool,
     activate_existing: bool,
 ) -> ImportSummary:
-    """Validate staged files and atomically publish one complete snapshot."""
+    """Stage input files, then atomically publish one complete snapshot.
+
+    File parsing and record validation happen before opening the publication
+    transaction. Only the final database writes are serialized under
+    ``BEGIN IMMEDIATE``; staging files are temporary and removed on exit.
+    """
     release_dir = directory.expanduser().resolve()
     if not release_dir.is_dir():
         raise ReleaseImportError(f"Release directory does not exist: {release_dir}")
@@ -280,7 +314,12 @@ def _stage_datasets(
     *,
     reuse_connection: sqlite3.Connection | None,
 ) -> list[_StagedDataset]:
-    """Validate each schema and stream JSONL rows into a temporary database."""
+    """Validate schemas and stream records into a temporary SQLite database.
+
+    A missing JSONL file is an error for a full import. During sync it signals
+    that this release reuses a stored dataset/version, which is independently
+    checked before publication.
+    """
     staged: list[_StagedDataset] = []
     for dataset_name, table in manifest.tables.items():
         _validate_path_component(dataset_name, "dataset name")
@@ -343,7 +382,11 @@ def _stored_dataset(
     schema: RecordSchema,
     schema_bytes: bytes,
 ) -> _StagedDataset:
-    """Build staged metadata for a data version already present in the database."""
+    """Build staged metadata for a stored dataset/version omitted by sync.
+
+    The caller later checks the returned identity against the manifest and
+    recomputes the stored content hash before reusing its records.
+    """
     row = connection.execute(
         """
         SELECT key_field, key_type, record_count, content_hash
@@ -373,7 +416,12 @@ def _stage_records(
     dataset_name: str,
     schema: RecordSchema,
 ) -> int:
-    """Stream, validate, and stage all records from one JSONL file."""
+    """Stream JSONL records, validating keys, publication, and uniqueness.
+
+    This is intentionally not full JSON Schema validation. Only the fields
+    used by the database indexes are checked, and each accepted record is
+    encoded through the shared storage codec before hashing or publication.
+    """
     table_name = _record_table(schema.key_type)
     statement = (
         f"INSERT INTO {table_name} "
@@ -579,7 +627,13 @@ def _publish_release(
     *,
     activate_existing: bool,
 ) -> ImportSummary:
-    """Insert a fully validated release and switch current in one transaction."""
+    """Insert a validated snapshot and update current in one transaction.
+
+    Identical dataset/version content is reused after its canonical hash and
+    index compatibility are checked. A version cannot be associated with
+    different content, and reused records cannot change the indexed key type
+    or whether a ``published`` index exists.
+    """
     connection = database.connection
     try:
         connection.execute("BEGIN IMMEDIATE")
@@ -763,7 +817,13 @@ def _existing_content_id(
     connection: sqlite3.Connection,
     dataset: _StagedDataset,
 ) -> int | None:
-    """Validate reused content and return its database ID when present."""
+    """Validate and return content identity for a dataset/version if stored.
+
+    The upstream version is the reuse key, not the content hash: if the same
+    dataset/version arrives with different records, publication fails rather
+    than storing two meanings for one upstream version. A compatible change
+    to other schema details is allowed because schemas are versioned separately.
+    """
     row = connection.execute(
         """
         SELECT content_id, key_field, key_type, record_count, content_hash
@@ -966,7 +1026,11 @@ def _build_import_summary(
     current: Mapping[str, str],
     incoming: Mapping[str, DatasetManifest],
 ) -> ImportSummary:
-    """Describe release membership changes compared with current."""
+    """Classify datasets relative to the previously active snapshot.
+
+    ``added`` and ``removed`` describe membership; ``changed`` and ``reused``
+    compare upstream dataset versions for names present in both snapshots.
+    """
     current_names = set(current)
     incoming_names = set(incoming)
     common = current_names & incoming_names

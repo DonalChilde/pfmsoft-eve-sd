@@ -1,4 +1,9 @@
-"""Entrypoint for the rewrite-era eve-sd command-line interface."""
+"""Standalone entry point for the rewrite-era eve-sd Typer application.
+
+This wrapper owns standalone settings and logging initialization, then mounts
+the reusable command app. Embedded applications should mount
+``pfmsoft.eve_sd.cli.app`` instead and provide settings/logging themselves.
+"""
 
 import logging
 
@@ -14,7 +19,12 @@ logger = logging.getLogger(__name__)
 
 
 def default_options(ctx: typer.Context) -> None:
-    """Initialize logging and share settings with CLI subcommands."""
+    """Initialize standalone logging and provide settings in Typer context.
+
+    Subcommands receive an object keyed by ``SETTINGS_KEY``. The reusable app
+    does not call this callback, so an embedding host retains ownership of its
+    own context and logging configuration.
+    """
     with report_errors():
         settings = get_settings()
         setup_logging(log_dir=settings.logging_directory)

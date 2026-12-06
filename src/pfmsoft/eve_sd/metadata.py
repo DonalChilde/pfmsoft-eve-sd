@@ -1,7 +1,11 @@
 """Parsing and validation for SDE manifests, service listings, and schemas.
 
 Known upstream JSON shapes are declared as private msgspec wire structs and
-converted to the public dataclasses in ``models``.
+converted to the public dataclasses in ``models``. Unknown fields in manifests
+and service responses are tolerated to allow upstream additions; the complete
+manifest object is retained for storage and round-tripping. Record schemas are
+not fully validated as JSON Schema: only the key and optional publication
+index declarations used by the database are checked.
 """
 
 from collections.abc import Mapping
@@ -29,16 +33,22 @@ NonEmptyStr = Annotated[str, Meta(min_length=1)]
 # Wire structs mirror upstream JSON; unknown fields are ignored so that
 # upstream additions do not break parsing.
 class _JsonlAssetWire(Struct, frozen=True):
+    """Required upstream URLs for one dataset's JSONL and record schema."""
+
     url: NonEmptyStr
     record_schema_url: NonEmptyStr = field(name="recordSchemaUrl")
 
 
 class _TableWire(Struct, frozen=True):
+    """Manifest fields used to download one dataset."""
+
     version: NonEmptyStr
     jsonl: _JsonlAssetWire
 
 
 class _ManifestWire(Struct, frozen=True, rename="camel"):
+    """Required typed subset of a release manifest; extra fields are ignored."""
+
     release: NonEmptyStr
     build_number: Annotated[int, Meta(ge=0)]
     release_date: Annotated[datetime, Meta(tz=True)]
@@ -46,20 +56,28 @@ class _ManifestWire(Struct, frozen=True, rename="camel"):
 
 
 class _TenantWire(Struct, frozen=True, rename="camel"):
+    """Required service fields for one tenant listing entry."""
+
     name: NonEmptyStr
     tenant_url: NonEmptyStr
 
 
 class _TenantListWire(Struct, frozen=True):
+    """Typed service-root response envelope."""
+
     tenants: list[_TenantWire]
 
 
 class _ReleaseWire(Struct, frozen=True, rename="camel"):
+    """Required service fields for one retained release listing entry."""
+
     release: NonEmptyStr
     release_url: NonEmptyStr
 
 
 class _ReleaseListWire(Struct, frozen=True):
+    """Typed tenant-release response envelope."""
+
     releases: list[_ReleaseWire]
 
 
@@ -79,7 +97,8 @@ def parse_release_manifest(
         Parsed release metadata, including the complete original object.
 
     Raises:
-        ManifestError: If required metadata or dataset URLs are invalid.
+        ManifestError: If JSON is malformed or the required manifest fields
+            are missing or invalid.
     """
     manifest = _decode_object(content, error_type=ManifestError, label="manifest")
     try:
@@ -106,8 +125,15 @@ def parse_release_manifest(
 def parse_tenant_list(content: bytes) -> list[TenantSummary]:
     """Parse the service root's tenant listing.
 
+    Args:
+        content: Raw response bytes from the service root endpoint.
+
+    Returns:
+        Validated tenant names and URLs.
+
     Raises:
-        RemoteError: If the response is not a valid tenant listing.
+        RemoteError: If JSON is malformed or a required field is missing or
+            invalid.
     """
     wire = _decode_listing(content, _TENANT_LIST_DECODER, label="tenant list")
     return [
@@ -119,8 +145,15 @@ def parse_tenant_list(content: bytes) -> list[TenantSummary]:
 def parse_release_list(content: bytes) -> list[RemoteReleaseSummary]:
     """Parse a tenant's release listing.
 
+    Args:
+        content: Raw response bytes from a tenant release-list endpoint.
+
+    Returns:
+        Validated release IDs and their service URLs.
+
     Raises:
-        RemoteError: If the response is not a valid release listing.
+        RemoteError: If JSON is malformed or a required field is missing or
+            invalid.
     """
     wire = _decode_listing(content, _RELEASE_LIST_DECODER, label="release list")
     return [
@@ -143,7 +176,8 @@ def parse_record_schema(
         The schema's key field, supported key type, and publication declaration.
 
     Raises:
-        SchemaError: If the schema omits or uses unsupported index metadata.
+        SchemaError: If the object is malformed or its key or publication
+            declarations cannot be represented by the database indexes.
     """
     schema = _decode_object(content, error_type=SchemaError, label="record schema")
     key_field = schema.get("x-sde-key")

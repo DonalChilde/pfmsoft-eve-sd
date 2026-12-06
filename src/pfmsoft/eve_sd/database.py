@@ -1,4 +1,11 @@
-"""Versioned SQLite storage foundation for the rewrite-era eve-sd API."""
+"""Versioned SQLite storage for tenant-bound SDE release snapshots.
+
+Each database stores one tenant and keeps release manifests, per-release
+dataset membership, content-addressed schemas, and deduplicated dataset
+records separately. :class:`SdeDatabase` is the public connection facade;
+operations that publish or prune snapshots use transactions so readers do not
+observe partially applied releases.
+"""
 
 from __future__ import annotations
 
@@ -29,22 +36,32 @@ if TYPE_CHECKING:
     from pfmsoft.eve_sd.client import SdeClient
 
 DATABASE_VERSION = 1
+"""SQLite ``user_version`` required by this database implementation."""
 
 _SCHEMA_RESOURCE = "database_schema.sql"
 
 
 def load_database_schema() -> str:
-    """Load the packaged SQLite schema script as text."""
+    """Load the packaged SQLite schema script as UTF-8 text.
+
+    Returns:
+        The SQL source used to initialize a new database.
+    """
     return (
         files("pfmsoft.eve_sd").joinpath(_SCHEMA_RESOURCE).read_text(encoding="utf-8")
     )
 
 
 class SdeDatabase:
-    """A connection to one tenant's rewrite-format SDE database."""
+    """An open connection to one tenant's rewrite-format SDE database.
+
+    Use :meth:`create` for a new empty database or :meth:`open` for an existing
+    one. The connection is not opened implicitly by other methods; callers
+    should use the object as a context manager or call :meth:`close`.
+    """
 
     def __init__(self, path: Path, tenant: str, connection: sqlite3.Connection) -> None:
-        """Bind the database path, tenant, and open SQLite connection."""
+        """Bind an already initialized connection to its path and tenant."""
         self.path = path
         self.tenant = tenant
         self.connection = connection
@@ -239,13 +256,39 @@ class SdeDatabase:
         return compare_freshness(self, client)
 
     def list_releases(self) -> list[ReleaseSummary]:
-        """List retained releases newest first."""
+        """List retained releases newest first.
+
+        The sort uses normalized release date, then release ID as a stable
+        tie-breaker. The active release is marked in each summary.
+
+        Returns:
+            One summary per retained release.
+
+        Raises:
+            DatabaseError: If release metadata cannot be read.
+            ReleaseIntegrityError: If the active release pointer is corrupt.
+        """
         from pfmsoft.eve_sd.queries import list_releases
 
         return list_releases(self)
 
     def get_release(self, release: str | None = None) -> ReleaseManifest:
-        """Get the current or a selected retained release manifest."""
+        """Get the current or a selected retained release manifest.
+
+        ``None`` selects the database's current release. The returned
+        ``raw`` mapping preserves fields unknown to this version of eve-sd.
+
+        Args:
+            release: Retained release ID, or ``None`` for current.
+
+        Returns:
+            Parsed manifest and its complete original JSON object.
+
+        Raises:
+            ReleaseNotFoundError: If no current release exists or the selected
+                release is not retained.
+            ReleaseIntegrityError: If stored manifest data is corrupt.
+        """
         from pfmsoft.eve_sd.queries import get_release
 
         return get_release(self, release)
@@ -254,7 +297,24 @@ class SdeDatabase:
         self,
         release: str | None = None,
     ) -> list[DatasetSummary]:
-        """List datasets and index metadata for the current or selected release."""
+        """List datasets and index metadata for a release snapshot.
+
+        ``None`` selects the current release. The summaries include the
+        record-key type, indexed record count, and schema hash; they do not
+        materialize the records themselves.
+
+        Args:
+            release: Retained release ID, or ``None`` for current.
+
+        Returns:
+            Dataset summaries sorted by dataset name.
+
+        Raises:
+            ReleaseNotFoundError: If no current release exists or the selected
+                release is not retained.
+            ReleaseIntegrityError: If stored dataset or schema metadata is
+                corrupt.
+        """
         from pfmsoft.eve_sd.queries import list_datasets
 
         return list_datasets(self, release)
@@ -265,7 +325,25 @@ class SdeDatabase:
         *,
         release: str | None = None,
     ) -> dict[str, object]:
-        """Return the full stored schema for a dataset."""
+        """Return the full stored JSON schema for a dataset.
+
+        This returns the upstream schema object, not just the key and
+        ``published`` declarations used by the local index.
+
+        Args:
+            dataset: Dataset name.
+            release: Retained release ID, or ``None`` for current.
+
+        Returns:
+            The full decoded JSON Schema object.
+
+        Raises:
+            ReleaseNotFoundError: If no current release exists or the selected
+                release is not retained.
+            DatasetNotFoundError: If the dataset is absent from the snapshot.
+            ReleaseIntegrityError: If stored schema bytes or metadata are
+                corrupt.
+        """
         from pfmsoft.eve_sd.queries import get_schema
 
         return get_schema(self, dataset, release=release)
@@ -276,7 +354,24 @@ class SdeDatabase:
         *,
         release: str | None = None,
     ) -> int:
-        """Count records in a dataset from the current or selected release."""
+        """Count records in a dataset from the current or selected release.
+
+        ``None`` selects the current release. The count is read from the
+        indexed content metadata rather than decoding every record.
+
+        Args:
+            dataset: Dataset name.
+            release: Retained release ID, or ``None`` for current.
+
+        Returns:
+            Number of records in the dataset.
+
+        Raises:
+            ReleaseNotFoundError: If no current release exists or the selected
+                release is not retained.
+            DatasetNotFoundError: If the dataset is absent from the snapshot.
+            ReleaseIntegrityError: If stored dataset metadata is corrupt.
+        """
         from pfmsoft.eve_sd.queries import count
 
         return count(self, dataset, release=release)
@@ -288,7 +383,27 @@ class SdeDatabase:
         *,
         release: str | None = None,
     ) -> dict[str, object] | None:
-        """Get one typed-key record, or ``None`` if that key is absent."""
+        """Get one record using the dataset's declared key type.
+
+        ``None`` selects the current release. A missing key returns ``None``;
+        a key whose Python type does not match the dataset schema raises
+        :class:`InvalidRecordKeyError`.
+
+        Args:
+            dataset: Dataset name.
+            key: Integer or string key matching the dataset's declared type.
+            release: Retained release ID, or ``None`` for current.
+
+        Returns:
+            The decoded record, or ``None`` when the key is absent.
+
+        Raises:
+            ReleaseNotFoundError: If no current release exists or the selected
+                release is not retained.
+            DatasetNotFoundError: If the dataset is absent from the snapshot.
+            InvalidRecordKeyError: If ``key`` does not match the schema type.
+            ReleaseIntegrityError: If stored record or metadata is corrupt.
+        """
         from pfmsoft.eve_sd.queries import get_record
 
         return get_record(self, dataset, key, release=release)
@@ -301,7 +416,28 @@ class SdeDatabase:
         limit: int = 100,
         offset: int = 0,
     ) -> list[tuple[int | str, dict[str, object]]]:
-        """Get an ordered page of records from a selected dataset snapshot."""
+        """Get an ordered page of ``(key, record)`` pairs.
+
+        ``None`` selects the current release. Keys are sorted using SQLite's
+        ordering for the schema-declared integer or string key. ``limit`` must
+        be positive and ``offset`` non-negative.
+
+        Args:
+            dataset: Dataset name.
+            release: Retained release ID, or ``None`` for current.
+            limit: Maximum number of records to return.
+            offset: Number of ordered records to skip.
+
+        Returns:
+            A list of ``(key, decoded_record)`` pairs.
+
+        Raises:
+            ValueError: If ``limit`` is not positive or ``offset`` is negative.
+            ReleaseNotFoundError: If no current release exists or the selected
+                release is not retained.
+            DatasetNotFoundError: If the dataset is absent from the snapshot.
+            ReleaseIntegrityError: If stored record or metadata is corrupt.
+        """
         from pfmsoft.eve_sd.queries import get_records
 
         return get_records(
@@ -313,7 +449,23 @@ class SdeDatabase:
         )
 
     def rollback(self, *, release: str) -> RollbackResult:
-        """Atomically activate an intact earlier retained release."""
+        """Atomically activate an intact earlier retained release.
+
+        Rollback changes the current-release pointer but preserves all
+        retained history. The target is integrity-checked and cannot be newer
+        than the active release.
+
+        Args:
+            release: Earlier retained release ID to activate.
+
+        Returns:
+            Previous and newly active release IDs.
+
+        Raises:
+            ReleaseNotFoundError: If ``release`` is not retained.
+            RollbackError: If no current release exists or the target is newer.
+            ReleaseIntegrityError: If the current or target snapshot is corrupt.
+        """
         from pfmsoft.eve_sd.rollback import rollback_database
 
         return rollback_database(self, release=release)
@@ -325,10 +477,25 @@ class SdeDatabase:
         oldest: str,
         dry_run: bool = True,
     ) -> RetainReleaseRangeResult:
-        """Set the current release and retain the inclusive release range.
+        """Set current and retain the inclusive range from ``oldest`` to ``current``.
 
-        Releases outside ``oldest`` through ``current`` and their unreferenced
-        data are removed when ``dry_run`` is false.
+        Release ordering uses UTC release date, then release ID. A dry run is
+        the default and reports the releases and unreferenced content that
+        would be removed without changing the database. Applying the operation
+        also deletes only content and schemas no retained release references.
+
+        Args:
+            current: Release to make active and the newest retained boundary.
+            oldest: Oldest release to retain, inclusive.
+            dry_run: If true, return the proposed changes without committing.
+
+        Returns:
+            Release IDs and orphaned content/schema counts for the operation.
+
+        Raises:
+            ValueError: If bounds are empty, invalid, or out of order.
+            ReleaseNotFoundError: If either boundary is not retained.
+            ReleaseIntegrityError: If the target current release is corrupt.
         """
         from pfmsoft.eve_sd.history import retain_release_range
 

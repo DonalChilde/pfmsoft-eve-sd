@@ -1,4 +1,9 @@
-"""Reusable Typer commands for the rewrite-era SDE API."""
+"""Reusable Typer app for embedding the rewrite-era SDE commands.
+
+This module composes remote discovery, download, and database subcommands but
+does not initialize settings or configure logging. A standalone executable
+wraps this app; an embedding Typer host supplies its own settings context.
+"""
 
 import typer
 

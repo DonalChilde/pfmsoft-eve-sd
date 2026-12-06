@@ -1,3 +1,5 @@
+-- Version 1 stores release snapshots separately from reusable dataset content.
+-- One database is bound to one tenant; database_settings is its singleton.
 CREATE TABLE releases (
     release_id    TEXT PRIMARY KEY,
     build_number  INTEGER NOT NULL,
@@ -25,6 +27,8 @@ CREATE TABLE dataset_content (
     UNIQUE (content_id, key_type)
 ) STRICT;
 
+-- A release points to dataset content and a schema independently. This lets
+-- releases reuse identical data while retaining schema-only changes.
 CREATE TABLE schemas (
     schema_hash TEXT PRIMARY KEY,
     schema_json BLOB NOT NULL
@@ -40,6 +44,9 @@ CREATE TABLE release_datasets (
         REFERENCES dataset_content(content_id, dataset_name)
 ) STRICT, WITHOUT ROWID;
 
+-- Integer and text keys use separate STRICT tables so SQLite preserves their
+-- types and orders each key according to its declared schema type. A NULL
+-- published value means the schema has no publication index for that dataset.
 CREATE TABLE records_int (
     content_id  INTEGER NOT NULL,
     key_type    TEXT NOT NULL DEFAULT 'integer' CHECK (key_type = 'integer'),
@@ -64,5 +71,7 @@ CREATE TABLE records_str (
 
 CREATE INDEX records_int_published ON records_int (content_id, published);
 CREATE INDEX records_str_published ON records_str (content_id, published);
+-- These indexes support shared-content and shared-schema reference checks
+-- during retention and garbage collection.
 CREATE INDEX release_datasets_content ON release_datasets (content_id);
 CREATE INDEX release_datasets_schema ON release_datasets (schema_hash);

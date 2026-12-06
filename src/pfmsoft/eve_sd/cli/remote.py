@@ -1,4 +1,9 @@
-"""Commands for discovering remote SDE tenants and releases."""
+"""Typer commands for remote tenant and release discovery.
+
+These commands make read-only requests through :class:`SdeClient`. Structured
+results are JSON on stdout; expected service or validation errors are reported
+on stderr with a nonzero exit status.
+"""
 
 from typing import Annotated
 
@@ -18,7 +23,7 @@ app = typer.Typer(no_args_is_help=True, help="Discover remote SDE releases.")
 
 @app.command()
 def tenants(indent: IndentOption = DEFAULT_INDENT) -> None:
-    """List available SDE tenants."""
+    """List tenants published by the service root endpoint."""
     with report_errors(), SdeClient() as client:
         write_json(client.list_tenants(), indent=indent)
 
@@ -30,7 +35,7 @@ def releases(
     ] = DEFAULT_TENANT,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """List releases available for a tenant."""
+    """List retained releases for the selected tenant."""
     with report_errors(), SdeClient(tenant=tenant) as client:
         write_json(client.list_releases(), indent=indent)
 
@@ -45,6 +50,6 @@ def release(
     ] = LATEST,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Show a complete remote release manifest."""
+    """Show the full raw manifest for ``latest`` or an explicit release ID."""
     with report_errors(), SdeClient(tenant=tenant) as client:
         write_json(client.get_release(release=release).raw, indent=indent)

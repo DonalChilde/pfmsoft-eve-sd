@@ -1,4 +1,10 @@
-"""Set the current release and prune history outside a retained range."""
+"""Select the active release and prune snapshots outside a retained range.
+
+The range is inclusive and ordered by normalized UTC release date, with
+release ID as a deterministic tie-breaker. Pruning removes release metadata
+and only garbage-collects dataset content or schemas no retained release
+references. The public database method defaults to a non-mutating preview.
+"""
 
 from __future__ import annotations
 
@@ -29,7 +35,29 @@ def retain_release_range(
     oldest: str,
     dry_run: bool,
 ) -> RetainReleaseRangeResult:
-    """Set current release and optionally prune outside its inclusive range."""
+    """Preview or apply an inclusive retained release range.
+
+    ``current`` becomes active and ``oldest`` through ``current`` are retained.
+    Releases outside that interval are selected for deletion. ``dry_run=True``
+    rolls back the transaction after calculating the result; applying the
+    operation commits the new current pointer and garbage collection.
+
+    Args:
+        database: Open database whose retained snapshots are managed.
+        current: Retained release to activate and use as the upper boundary.
+        oldest: Retained lower boundary, inclusive.
+        dry_run: If true, calculate the result and roll back all changes.
+
+    Returns:
+        Release IDs retained or removed and counts of content and schemas to prune.
+
+    Raises:
+        ValueError: If a selector is empty, the dry-run flag is invalid, or the
+            range is reversed.
+        ReleaseNotFoundError: If either boundary is not retained.
+        ReleaseIntegrityError: If the target current release is damaged.
+        DatabaseError: If database metadata is invalid or the transaction fails.
+    """
     if not isinstance(current, str) or not current:
         raise ValueError("current must be a non-empty string.")
     if not isinstance(oldest, str) or not oldest:
