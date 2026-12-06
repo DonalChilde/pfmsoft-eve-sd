@@ -215,25 +215,73 @@ def get_records(
     dataset: str,
     *,
     release: str | None,
+    published: bool | None = None,
+) -> list[tuple[int | str, dict[str, object]]]:
+    """Return all matching records ordered by their typed keys."""
+    return _read_records(
+        database, dataset, release=release, published=published, limit=None, offset=0
+    )
+
+
+def get_paged_records(
+    database: SdeDatabase,
+    dataset: str,
+    *,
+    release: str | None,
     limit: int,
     offset: int,
+    published: bool | None = None,
 ) -> list[tuple[int | str, dict[str, object]]]:
-    """Return an ordered page of typed-key records."""
+    """Return an ordered page of matching typed-key records."""
     if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
         raise ValueError("limit must be a positive integer.")
     if not isinstance(offset, int) or isinstance(offset, bool) or offset < 0:
         raise ValueError("offset must be a non-negative integer.")
 
+    return _read_records(
+        database,
+        dataset,
+        release=release,
+        published=published,
+        limit=limit,
+        offset=offset,
+    )
+
+
+def _read_records(
+    database: SdeDatabase,
+    dataset: str,
+    *,
+    release: str | None,
+    published: bool | None,
+    limit: int | None,
+    offset: int,
+) -> list[tuple[int | str, dict[str, object]]]:
+    """Read and decode an ordered page or the entire dataset."""
+    if published is not None and not isinstance(published, bool):
+        raise ValueError("published must be a bool or None.")
+
     connection = database.connection
     release_id = _resolve_release_id(connection, release)
     summary, content_id, _ = _load_dataset(connection, release_id, dataset)
+    if published is not None and not summary.has_published:
+        raise ValueError(
+            f"Dataset {dataset!r} in release {release_id!r} "
+            "does not declare a 'published' attribute."
+        )
+
     table_name = _record_table(summary.key_type)
+    sql = f"SELECT record_key, record_json FROM {table_name} WHERE content_id = ?"
+    parameters: tuple[int, ...] = (content_id,)
+    if published is not None:
+        sql += " AND published = ?"
+        parameters += (int(published),)
+    sql += " ORDER BY record_key"
+    if limit is not None:
+        sql += " LIMIT ? OFFSET ?"
+        parameters += (limit, offset)
     try:
-        rows = connection.execute(
-            f"SELECT record_key, record_json FROM {table_name} "
-            "WHERE content_id = ? ORDER BY record_key LIMIT ? OFFSET ?",
-            (content_id, limit, offset),
-        ).fetchall()
+        rows = connection.execute(sql, parameters).fetchall()
     except sqlite3.Error as error:
         raise DatabaseError(
             f"Could not read records for dataset {dataset!r}."

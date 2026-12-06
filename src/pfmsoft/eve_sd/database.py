@@ -16,6 +16,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Self
 
+from pfmsoft.eve_sd import freshness, history, importer, queries, rollback, sync
 from pfmsoft.eve_sd.errors import (
     DatabaseError,
     DatabaseFormatError,
@@ -202,9 +203,7 @@ class SdeDatabase:
                 for reused dataset content.
             DatabaseError: If publishing the validated release fails.
         """
-        from pfmsoft.eve_sd.importer import import_release
-
-        return import_release(self, directory)
+        return importer.import_release(self, directory)
 
     def sync(
         self,
@@ -230,9 +229,7 @@ class SdeDatabase:
                 invalid or older than the active snapshot.
             DatabaseError: If atomic publication fails.
         """
-        from pfmsoft.eve_sd.sync import sync_database
-
-        return sync_database(self, client, progress=progress)
+        return sync.sync_database(self, client, progress=progress)
 
     def freshness(self, client: SdeClient) -> FreshnessReport:
         """Compare the local current release with remote latest without syncing.
@@ -251,9 +248,7 @@ class SdeDatabase:
             ManifestError: If the remote manifest is invalid.
             DatabaseError: If local release metadata cannot be read or verified.
         """
-        from pfmsoft.eve_sd.freshness import compare_freshness
-
-        return compare_freshness(self, client)
+        return freshness.compare_freshness(self, client)
 
     def list_releases(self) -> list[ReleaseSummary]:
         """List retained releases newest first.
@@ -268,9 +263,7 @@ class SdeDatabase:
             DatabaseError: If release metadata cannot be read.
             ReleaseIntegrityError: If the active release pointer is corrupt.
         """
-        from pfmsoft.eve_sd.queries import list_releases
-
-        return list_releases(self)
+        return queries.list_releases(self)
 
     def get_release(self, release: str | None = None) -> ReleaseManifest:
         """Get the current or a selected retained release manifest.
@@ -289,9 +282,7 @@ class SdeDatabase:
                 release is not retained.
             ReleaseIntegrityError: If stored manifest data is corrupt.
         """
-        from pfmsoft.eve_sd.queries import get_release
-
-        return get_release(self, release)
+        return queries.get_release(self, release)
 
     def list_datasets(
         self,
@@ -315,9 +306,7 @@ class SdeDatabase:
             ReleaseIntegrityError: If stored dataset or schema metadata is
                 corrupt.
         """
-        from pfmsoft.eve_sd.queries import list_datasets
-
-        return list_datasets(self, release)
+        return queries.list_datasets(self, release)
 
     def get_schema(
         self,
@@ -344,9 +333,7 @@ class SdeDatabase:
             ReleaseIntegrityError: If stored schema bytes or metadata are
                 corrupt.
         """
-        from pfmsoft.eve_sd.queries import get_schema
-
-        return get_schema(self, dataset, release=release)
+        return queries.get_schema(self, dataset, release=release)
 
     def count(
         self,
@@ -372,9 +359,7 @@ class SdeDatabase:
             DatasetNotFoundError: If the dataset is absent from the snapshot.
             ReleaseIntegrityError: If stored dataset metadata is corrupt.
         """
-        from pfmsoft.eve_sd.queries import count
-
-        return count(self, dataset, release=release)
+        return queries.count(self, dataset, release=release)
 
     def get_record(
         self,
@@ -404,48 +389,84 @@ class SdeDatabase:
             InvalidRecordKeyError: If ``key`` does not match the schema type.
             ReleaseIntegrityError: If stored record or metadata is corrupt.
         """
-        from pfmsoft.eve_sd.queries import get_record
-
-        return get_record(self, dataset, key, release=release)
+        return queries.get_record(self, dataset, key, release=release)
 
     def get_records(
         self,
         dataset: str,
         *,
         release: str | None = None,
-        limit: int = 100,
-        offset: int = 0,
+        published: bool | None = None,
     ) -> list[tuple[int | str, dict[str, object]]]:
-        """Get an ordered page of ``(key, record)`` pairs.
+        """Get matching records in a dataset as ordered ``(key, record)`` pairs.
 
-        ``None`` selects the current release. Keys are sorted using SQLite's
-        ordering for the schema-declared integer or string key. ``limit`` must
-        be positive and ``offset`` non-negative.
+        ``None`` selects the current release. The complete result is loaded
+        into memory; use :meth:`get_paged_records` to limit the result size.
+        Keys are sorted using SQLite's ordering for the declared key type.
+        Publication filtering requires the selected schema to declare
+        ``published``.
 
         Args:
             dataset: Dataset name.
             release: Retained release ID, or ``None`` for current.
-            limit: Maximum number of records to return.
-            offset: Number of ordered records to skip.
+            published: ``True`` or ``False`` to filter by publication status,
+                or ``None`` to include all records.
 
         Returns:
-            A list of ``(key, decoded_record)`` pairs.
+            Matching ``(key, decoded_record)`` pairs in key order.
 
         Raises:
-            ValueError: If ``limit`` is not positive or ``offset`` is negative.
+            ValueError: If ``published`` is invalid or the selected dataset
+                does not declare a publication attribute.
             ReleaseNotFoundError: If no current release exists or the selected
                 release is not retained.
             DatasetNotFoundError: If the dataset is absent from the snapshot.
             ReleaseIntegrityError: If stored record or metadata is corrupt.
         """
-        from pfmsoft.eve_sd.queries import get_records
+        return queries.get_records(self, dataset, release=release, published=published)
 
-        return get_records(
+    def get_paged_records(
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        published: bool | None = None,
+    ) -> list[tuple[int | str, dict[str, object]]]:
+        """Get an ordered page of ``(key, record)`` pairs.
+
+        ``None`` selects the current release. Keys are sorted using SQLite's
+        ordering for the schema-declared integer or string key. ``limit`` must
+        be positive and ``offset`` non-negative. Filtering is applied before
+        pagination and requires the selected schema to declare ``published``.
+
+        Args:
+            dataset: Dataset name.
+            release: Retained release ID, or ``None`` for current.
+            limit: Maximum number of records to return.
+            offset: Number of matching ordered records to skip.
+            published: ``True`` or ``False`` to filter by publication status,
+                or ``None`` to include all records.
+
+        Returns:
+            A list of ``(key, decoded_record)`` pairs.
+
+        Raises:
+            ValueError: If pagination or ``published`` is invalid, or the
+                selected dataset does not declare a publication attribute.
+            ReleaseNotFoundError: If no current release exists or the selected
+                release is not retained.
+            DatasetNotFoundError: If the dataset is absent from the snapshot.
+            ReleaseIntegrityError: If stored record or metadata is corrupt.
+        """
+        return queries.get_paged_records(
             self,
             dataset,
             release=release,
             limit=limit,
             offset=offset,
+            published=published,
         )
 
     def rollback(self, *, release: str) -> RollbackResult:
@@ -466,9 +487,7 @@ class SdeDatabase:
             RollbackError: If no current release exists or the target is newer.
             ReleaseIntegrityError: If the current or target snapshot is corrupt.
         """
-        from pfmsoft.eve_sd.rollback import rollback_database
-
-        return rollback_database(self, release=release)
+        return rollback.rollback_database(self, release=release)
 
     def retain_release_range(
         self,
@@ -497,9 +516,7 @@ class SdeDatabase:
             ReleaseNotFoundError: If either boundary is not retained.
             ReleaseIntegrityError: If the target current release is corrupt.
         """
-        from pfmsoft.eve_sd.history import retain_release_range
-
-        return retain_release_range(
+        return history.retain_release_range(
             self,
             current=current,
             oldest=oldest,

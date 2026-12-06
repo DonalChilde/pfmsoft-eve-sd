@@ -218,7 +218,9 @@ def records(
     """
     with report_errors(), SdeDatabase.open(db) as database:
         write_json(
-            database.get_records(dataset, release=release, limit=limit, offset=offset),
+            database.get_paged_records(
+                dataset, release=release, limit=limit, offset=offset
+            ),
             indent=indent,
         )
 

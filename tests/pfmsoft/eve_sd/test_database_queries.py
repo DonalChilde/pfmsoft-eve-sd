@@ -166,7 +166,7 @@ def test_release_aware_queries_preserve_key_types_and_provenance(
         assert database.get_records("types") == [
             (10, {"id": 10, "published": True, "name": "ten"})
         ]
-        assert database.get_records(
+        assert database.get_paged_records(
             "types",
             release="20261201T110701Z",
             limit=1,
@@ -180,9 +180,135 @@ def test_release_aware_queries_preserve_key_types_and_provenance(
         with pytest.raises(ReleaseNotFoundError):
             database.get_schema("types", release="not-retained")
         with pytest.raises(ValueError):
-            database.get_records("types", limit=0)
+            database.get_paged_records("types", limit=0)
         with pytest.raises(ValueError):
-            database.get_records("types", offset=-1)
+            database.get_paged_records("types", offset=-1)
+
+
+def test_get_records_returns_all_records_for_selected_release(tmp_path: Path) -> None:
+    """Whole-dataset queries are ordered and are not limited to one page."""
+    records: list[dict[str, object]] = [
+        {"id": key, "published": True} for key in reversed(range(105))
+    ]
+    first = _write_release(
+        tmp_path,
+        release_id="earlier",
+        release_date="2026-12-01T11:07:01Z",
+        tables=_release_tables(types_version="v1", types_records=records),
+    )
+    second = _write_release(
+        tmp_path,
+        release_id="later",
+        release_date="2026-12-02T11:06:48Z",
+        tables=_release_tables(types_version="v2", types_records=[]),
+    )
+    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.import_release(first)
+        database.import_release(second)
+
+        assert database.get_records("types") == []
+        assert database.get_records("types", release="earlier") == [
+            (key, {"id": key, "published": True}) for key in range(105)
+        ]
+        assert len(database.get_paged_records("types", release="earlier")) == 100
+        assert database.get_paged_records(
+            "types", release="earlier", limit=2, offset=103
+        ) == [(key, {"id": key, "published": True}) for key in (103, 104)]
+        with pytest.raises(DatasetNotFoundError):
+            database.get_records("missing")
+        with pytest.raises(ReleaseNotFoundError):
+            database.get_records("types", release="not-retained")
+
+
+@pytest.mark.parametrize("key_type", ["integer", "string"])
+def test_record_queries_filter_before_pagination(tmp_path: Path, key_type: str) -> None:
+    """Both key types filter published records before applying page offsets."""
+    schema = {
+        "type": "object",
+        "x-sde-key": "id",
+        "properties": {
+            "id": {"type": key_type},
+            "published": {"type": "boolean"},
+        },
+    }
+    keys: list[int | str] = (
+        [1, 2, 3, 4, 5] if key_type == "integer" else ["a", "b", "c", "d", "e"]
+    )
+    records: list[dict[str, object]] = [
+        {"id": key, "published": index % 2 == 0} for index, key in enumerate(keys)
+    ]
+    release_dir = _write_release(
+        tmp_path,
+        release_id="release",
+        release_date="2026-12-01T11:07:01Z",
+        tables={"items": ("v1", schema, list(reversed(records)))},
+    )
+
+    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.import_release(release_dir)
+        assert database.get_records("items", published=None) == list(
+            zip(keys, records, strict=True)
+        )
+        for published in (True, False):
+            expected = [
+                (key, record)
+                for key, record in zip(keys, records, strict=True)
+                if record["published"] is published
+            ]
+            assert database.get_records("items", published=published) == expected
+            assert (
+                database.get_paged_records(
+                    "items", published=published, limit=1, offset=1
+                )
+                == expected[1:2]
+            )
+        with pytest.raises(ValueError, match="published"):
+            database.get_records("items", published=1)  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="published"):
+            database.get_paged_records("items", published="true")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("published", [True, False])
+def test_publication_filter_requires_selected_release_schema(
+    tmp_path: Path, published: bool
+) -> None:
+    """Filtering requires a published attribute in the selected release."""
+    earlier = _write_release(
+        tmp_path,
+        release_id="earlier",
+        release_date="2026-12-01T11:07:01Z",
+        tables={"items": ("v1", INTEGER_SCHEMA, [{"id": 1, "published": True}])},
+    )
+    schema_without_published = {
+        "type": "object",
+        "x-sde-key": "id",
+        "properties": {"id": {"type": "integer"}},
+    }
+    later = _write_release(
+        tmp_path,
+        release_id="later",
+        release_date="2026-12-02T11:06:48Z",
+        tables={"items": ("v2", schema_without_published, [{"id": 2}])},
+    )
+
+    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.import_release(earlier)
+        database.import_release(later)
+        assert database.get_records("items") == [(2, {"id": 2})]
+        assert database.get_paged_records("items") == [(2, {"id": 2})]
+        expected = [(1, {"id": 1, "published": True})] if published else []
+        assert (
+            database.get_records("items", release="earlier", published=published)
+            == expected
+        )
+        assert (
+            database.get_paged_records("items", release="earlier", published=published)
+            == expected
+        )
+        with pytest.raises(ValueError, match="published"):
+            database.get_records("items", published=published)
+        with pytest.raises(ValueError, match="published"):
+            database.get_paged_records("items", published=published)
 
 
 def test_current_queries_report_no_release_for_empty_database(

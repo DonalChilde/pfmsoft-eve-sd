@@ -11,6 +11,8 @@ The importer validates only the schema declarations needed for indexing; it
 does not attempt general JSON Schema validation of every record.
 """
 
+from __future__ import annotations
+
 import hashlib
 import sqlite3
 import tempfile
@@ -19,12 +21,11 @@ from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import msgspec
 
 from pfmsoft.eve_sd.codecs import RECORD_DECODER, RECORD_ENCODER
-from pfmsoft.eve_sd.database import SdeDatabase
 from pfmsoft.eve_sd.errors import (
     DatabaseError,
     IncompatibleSchemaError,
@@ -41,6 +42,9 @@ from pfmsoft.eve_sd.models import (
     RecordSchema,
     ReleaseManifest,
 )
+
+if TYPE_CHECKING:
+    from pfmsoft.eve_sd.database import SdeDatabase
 
 _STAGING_SCHEMA = """
 CREATE TABLE staged_int (
