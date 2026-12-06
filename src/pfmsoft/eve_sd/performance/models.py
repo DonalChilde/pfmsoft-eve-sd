@@ -2,9 +2,10 @@
 
 from dataclasses import dataclass, field
 
-from pydantic import RootModel
+import msgspec
 
 from pfmsoft.eve_sd.helpers.sde_metadata import SdeMetadata
+from pfmsoft.eve_sd.helpers.serialization import report_json
 
 
 @dataclass(slots=True, kw_only=True)
@@ -98,15 +99,12 @@ class FileSourceReport:
 
     def serialize(self, indent: int | None = None) -> str:
         """Serialize the report to a JSON string."""
-        return FileSourceReportRoot(self).model_dump_json(indent=indent)
+        return report_json(self, indent=indent)
 
     @classmethod
     def deserialize(cls, json_string: str) -> FileSourceReport:
         """Deserialize a JSON string to a FileSourceReport instance."""
-        return FileSourceReportRoot.model_validate_json(json_string).root
-
-
-FileSourceReportRoot = RootModel[FileSourceReport]
+        return msgspec.json.decode(json_string, type=cls, strict=False)
 
 
 @dataclass(slots=True, kw_only=True)
@@ -145,14 +143,12 @@ class DbSourceReport:
 
     def serialize(self, indent: int | None = None) -> str:
         """Serialize the report to a JSON string."""
-        return DbSourceReportRoot(self).model_dump_json(indent=indent)
+        return report_json(self, indent=indent)
 
     @classmethod
     def deserialize(cls, json_string: str) -> DbSourceReport:
         """Deserialize a JSON string to a DbSourceReport instance."""
-        return DbSourceReportRoot.model_validate_json(json_string).root
+        return msgspec.json.decode(json_string, type=cls, strict=False)
 
-
-DbSourceReportRoot = RootModel[DbSourceReport]
 
 SourceReport = FileSourceReport | DbSourceReport

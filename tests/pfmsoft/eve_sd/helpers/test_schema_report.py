@@ -2,6 +2,9 @@
 
 from pathlib import Path
 
+import msgspec
+import pytest
+
 from pfmsoft.eve_sd.helpers.sde_metadata import (
     SdeMetadata,
     SdeVariant,
@@ -13,6 +16,7 @@ from pfmsoft.eve_sd.schema_inspection import (
     generate_markdown_report,
     inspect_dataset_data,
 )
+from pfmsoft.eve_sd.schema_inspection.models import SchemaReport
 from pfmsoft.eve_sd.schema_inspection.report_from_files import get_jsonl_schema_report
 
 
@@ -108,3 +112,18 @@ def test_get_jsonl_schema_report_reads_fixture_data(sde_jsonl_dir: Path) -> None
     assert report.source_path == str(sde_jsonl_dir)
     assert report.file_count > 0
     assert report.datasets
+
+
+def test_schema_report_recursive_json_round_trip(sde_jsonl_dir: Path) -> None:
+    """Nested schemas and metadata survive report serialization."""
+    report = get_jsonl_schema_report(sde_jsonl_dir)
+    encoded = report.serialize(indent=2)
+    assert isinstance(encoded, str)
+    assert "\n  " in encoded
+    assert SchemaReport.deserialize(encoded) == report
+
+
+def test_schema_report_rejects_invalid_json_shape() -> None:
+    """Invalid report fields are rejected by msgspec."""
+    with pytest.raises(msgspec.ValidationError):
+        SchemaReport.deserialize('{"source_path": 3}')

@@ -34,6 +34,6 @@ CREATE TABLE IF NOT EXISTS SdeMetadata (
 
 CREATE TABLE IF NOT EXISTS DatabaseSettings (
     row_id               INTEGER PRIMARY KEY DEFAULT 1,
-    serialization_format TEXT, -- The serialization format used for storing records in the database, either 'yaml', 'json', or 'pickle'.
+    serialization_format TEXT, -- The serialization format used for storing records: 'json' or 'msgpack'.
     CONSTRAINT singleton_row CHECK (row_id = 1)
 ) STRICT;

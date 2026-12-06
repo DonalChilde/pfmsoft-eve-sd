@@ -5,8 +5,10 @@ from time import perf_counter
 from typing import Annotated
 
 import typer
-from pfmsoft.eve_snippets import json_io, save_text_file, yaml_io
+from pfmsoft.eve_snippets import json_io, save_text_file
 from rich.console import Console
+
+from pfmsoft.eve_sd.helpers.load_raw_datasets import load_yaml_file
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -71,7 +73,7 @@ def yaml_to_json(
         json_file_name = yaml_file.stem + ".json"
         try:
             start_yaml = perf_counter()
-            yaml_data = yaml_io.safe_load_path(yaml_file)
+            yaml_data = load_yaml_file(yaml_file)
             end_yaml = perf_counter()
             messenger.print(
                 f"Successfully read YAML file: {yaml_file.name} in {end_yaml - start_yaml:.2f} seconds"

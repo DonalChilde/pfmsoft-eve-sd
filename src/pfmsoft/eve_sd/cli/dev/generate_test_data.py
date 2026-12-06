@@ -5,13 +5,15 @@ from pathlib import Path
 from typing import Annotated, Any, cast
 
 import typer
-from pfmsoft.eve_snippets import json_io, yaml_io
+from pfmsoft.eve_snippets import json_io
 
+from pfmsoft.eve_sd.helpers.load_raw_datasets import load_yaml_file
 from pfmsoft.eve_sd.helpers.sde_metadata import (
     SdeVariant,
     SourceMedia,
     load_sde_metadata,
 )
+from pfmsoft.eve_sd.helpers.serialization import encode_yaml
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -52,7 +54,7 @@ def _write_text(path: Path, text: str, overwrite: bool) -> None:
 def _load_mapping_file(path: Path, source_media: SourceMedia) -> dict[Any, Any] | None:
     """Load a mapping dataset file based on source media."""
     if source_media is SourceMedia.YAML:
-        loaded_data = yaml_io.safe_load_path(path)
+        loaded_data = load_yaml_file(path)
     else:
         raise ValueError(
             f"Unsupported source media {source_media!r} for mapping dataset loading."
@@ -97,7 +99,11 @@ def _generate_yaml_test_data(
 
         yaml_target.parent.mkdir(parents=True, exist_ok=True)
         json_target.parent.mkdir(parents=True, exist_ok=True)
-        yaml_io.safe_dump_str_path(fixture_data, yaml_target)
+        _write_text(
+            yaml_target,
+            encode_yaml(fixture_data, context=str(yaml_target)),
+            overwrite=overwrite,
+        )
         _write_text(
             json_target,
             f"{json_io.json_dumps(fixture_data, indent=2)}\n",

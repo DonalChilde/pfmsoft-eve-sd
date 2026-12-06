@@ -1,0 +1,13 @@
+{
+  "latestUrl": "https://sde.evetech.net/tranquility/latest/",
+  "releases": [
+    {
+      "release": "20261202T110648Z",
+      "releaseUrl": "https://sde.evetech.net/tranquility/20261202T110648Z/"
+    },
+    {
+      "release": "20261201T110701Z",
+      "releaseUrl": "https://sde.evetech.net/tranquility/20261201T110701Z/"
+    }
+  ]
+}

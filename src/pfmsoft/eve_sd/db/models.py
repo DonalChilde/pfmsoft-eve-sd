@@ -1,27 +1,27 @@
 """Database record model classes and serialization helpers.
 
 Records are stored in SQLite as bytes. Concrete model classes combine key type
-(``str`` or ``int``) and serialization format (YAML, JSON, or pickle) so load
+(``str`` or ``int``) and serialization format (JSON or MessagePack) so load
 and save paths can choose the correct conversion behavior. In table storage,
 ``record_key`` and ``dataset_name`` map to columns used for logical identity,
 while ``row_id`` remains the SQLite primary key.
 
 Example:
     record = {"_key": "example_key", "field1": "value1", "field2": 42}
-    dataset_record = DatasetRecordStrYaml(
+    dataset_record = DatasetRecordStrMsgpack(
         record_key=record["_key"],
         dataset_name="example_dataset",
-        record=DatasetRecordStrYaml.serialize_record(record),
+        record=DatasetRecordStrMsgpack.serialize_record(record),
     )
     assert dataset_record.deserialize_record() == record
 """
 
-import pickle
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol, Self
 
-from pfmsoft.eve_snippets import json_io, yaml_io
+import msgspec
+from pfmsoft.eve_snippets import json_io
 
 from pfmsoft.eve_sd.protocols import IntKeyedRecord, Record, StrKeyedRecord
 
@@ -29,9 +29,8 @@ from pfmsoft.eve_sd.protocols import IntKeyedRecord, Record, StrKeyedRecord
 class SerializationFormat(StrEnum):
     """Supported on-disk serialization formats for stored record bytes."""
 
-    YAML = "yaml"
     JSON = "json"
-    PICKLE = "pickle"
+    MSGPACK = "msgpack"
 
 
 @dataclass(slots=True, kw_only=True)
@@ -141,36 +140,6 @@ class DatasetRecordIntBase(DatasetRecordBase):
 
 
 @dataclass(slots=True, kw_only=True)
-class DatasetRecordStrYaml(DatasetRecordStrBase):
-    """String-keyed record model using YAML serialization."""
-
-    def deserialize_record(self) -> Record:
-        """Deserialize YAML bytes into a record mapping."""
-        record = yaml_io.safe_load(self.record)
-        return record
-
-    @staticmethod
-    def serialize_record(record: Record) -> bytes:
-        """Serialize a record mapping to UTF-8 YAML bytes."""
-        return yaml_io.safe_dump_bytes(record)
-
-
-@dataclass(slots=True, kw_only=True)
-class DatasetRecordIntYaml(DatasetRecordIntBase):
-    """Integer-keyed record model using YAML serialization."""
-
-    def deserialize_record(self) -> Record:
-        """Deserialize YAML bytes into a record mapping."""
-        record = yaml_io.safe_load(self.record)
-        return record
-
-    @staticmethod
-    def serialize_record(record: Record) -> bytes:
-        """Serialize a record mapping to UTF-8 YAML bytes."""
-        return yaml_io.safe_dump_bytes(record)
-
-
-@dataclass(slots=True, kw_only=True)
 class DatasetRecordStrJson(DatasetRecordStrBase):
     """String-keyed record model using JSON serialization."""
 
@@ -201,40 +170,53 @@ class DatasetRecordIntJson(DatasetRecordIntBase):
 
 
 @dataclass(slots=True, kw_only=True)
-class DatasetRecordStrPickle(DatasetRecordStrBase):
-    """String-keyed record model using pickle serialization.
-
-    Note:
-        Pickle is Python-specific and should only be deserialized from trusted
-        sources.
-    """
+class DatasetRecordStrMsgpack(DatasetRecordStrBase):
+    """String-keyed record model using MessagePack serialization."""
 
     def deserialize_record(self) -> Record:
-        """Deserialize pickle bytes into a record mapping."""
-        record = pickle.loads(self.record)
-        return record
+        """Deserialize MessagePack bytes into a record mapping."""
+        return msgspec.msgpack.decode(self.record, type=Record)
 
     @staticmethod
     def serialize_record(record: Record) -> bytes:
-        """Serialize a record mapping to pickle bytes."""
-        return pickle.dumps(record)
+        """Serialize a record mapping to MessagePack bytes."""
+        return _encode_msgpack_record(record)
 
 
 @dataclass(slots=True, kw_only=True)
-class DatasetRecordIntPickle(DatasetRecordIntBase):
-    """Integer-keyed record model using pickle serialization.
-
-    Note:
-        Pickle is Python-specific and should only be deserialized from trusted
-        sources.
-    """
+class DatasetRecordIntMsgpack(DatasetRecordIntBase):
+    """Integer-keyed record model using MessagePack serialization."""
 
     def deserialize_record(self) -> Record:
-        """Deserialize pickle bytes into a record mapping."""
-        record = pickle.loads(self.record)
-        return record
+        """Deserialize MessagePack bytes into a record mapping."""
+        return msgspec.msgpack.decode(self.record, type=Record)
 
     @staticmethod
     def serialize_record(record: Record) -> bytes:
-        """Serialize a record mapping to pickle bytes."""
-        return pickle.dumps(record)
+        """Serialize a record mapping to MessagePack bytes."""
+        return _encode_msgpack_record(record)
+
+
+def _encode_msgpack_record(record: Record) -> bytes:
+    if isinstance(record, dict) and any(type(key) not in (str, int) for key in record):
+        raise TypeError("MessagePack record keys must be strings or integers.")
+    _validate_msgpack_value(record)
+    return msgspec.msgpack.encode(record)
+
+
+def _validate_msgpack_value(value: object) -> None:
+    """Reject values that would silently change type in an untyped round trip."""
+    if type(value) in (str, int, float, bool, bytes, type(None)):
+        return
+    if type(value) is list:
+        for item in value:
+            _validate_msgpack_value(item)
+        return
+    if type(value) is dict:
+        for key, item in value.items():
+            _validate_msgpack_value(key)
+            _validate_msgpack_value(item)
+        return
+    raise TypeError(
+        f"Unsupported MessagePack record value type: {type(value).__name__}"
+    )

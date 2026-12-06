@@ -3,9 +3,10 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
-from pydantic import RootModel
+import msgspec
 
 from pfmsoft.eve_sd.helpers.sde_metadata import SdeMetadata
+from pfmsoft.eve_sd.helpers.serialization import report_json
 
 
 @dataclass(slots=True, kw_only=True)
@@ -56,16 +57,13 @@ class SchemaReport:
     datasets: dict[str, DatasetSchema]
 
     def serialize(self, indent: int | None = None) -> str:
-        """Return a JSON-serializable dict representation of the report."""
-        return SchemaReportRoot(self).model_dump_json(indent=indent)
+        """Serialize the report to a JSON string."""
+        return report_json(self, indent=indent)
 
     @classmethod
     def deserialize(cls, json_str: str) -> SchemaReport:
         """Load a SchemaReport from a JSON string."""
-        return SchemaReportRoot.model_validate_json(json_str).root
-
-
-SchemaReportRoot = RootModel[SchemaReport]
+        return msgspec.json.decode(json_str, type=cls, strict=False)
 
 
 # ── type derivation helpers ────────────────────────────────────────────────────

@@ -7,8 +7,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from pfmsoft.eve_snippets import json_io, yaml_io
-from pydantic import RootModel
+import msgspec
+from pfmsoft.eve_snippets import json_io
 
 from pfmsoft.eve_sd.helpers.load_raw_datasets import (
     load_jsonl_as_dataset,
@@ -44,9 +44,6 @@ class SdeMetadata:
     releaseDate: str
     variant: SdeVariant
     source_media: SourceMedia
-
-
-SdeMetadataRoot = RootModel[SdeMetadata]
 
 
 def load_sde_metadata(input_path: Path) -> SdeMetadata:
@@ -86,23 +83,29 @@ def load_sde_metadata(input_path: Path) -> SdeMetadata:
 
     if sde_info_path_jsonl.exists():
         sde_dataset = load_jsonl_as_dataset(sde_info_path_jsonl)
+        info = sde_dataset["sde"]
+        if not isinstance(info, dict):
+            raise ValueError(f"Expected metadata mapping in '{sde_info_path_jsonl}'.")
 
         values: dict[str, Any] = {
-            "buildNumber": sde_dataset["sde"]["buildNumber"],
-            "releaseDate": sde_dataset["sde"]["releaseDate"],
+            "buildNumber": info["buildNumber"],
+            "releaseDate": info["releaseDate"],
             "variant": SdeVariant.JSONL,
             "source_media": SourceMedia.JSONL,
         }
-        return SdeMetadataRoot.model_validate(values).root
+        return msgspec.convert(values, type=SdeMetadata, strict=False)
     elif sde_info_path_yaml.exists():
         sde_dataset = load_yaml_as_dataset(sde_info_path_yaml)
+        info = sde_dataset["sde"]
+        if not isinstance(info, dict):
+            raise ValueError(f"Expected metadata mapping in '{sde_info_path_yaml}'.")
         values: dict[str, Any] = {
-            "buildNumber": sde_dataset["sde"]["buildNumber"],
-            "releaseDate": sde_dataset["sde"]["releaseDate"],
+            "buildNumber": info["buildNumber"],
+            "releaseDate": info["releaseDate"],
             "variant": SdeVariant.YAML,
             "source_media": SourceMedia.YAML,
         }
-        return SdeMetadataRoot.model_validate(values).root
+        return msgspec.convert(values, type=SdeMetadata, strict=False)
     else:
         raise FileNotFoundError(
             f"No _sde.jsonl or _sde.yaml file found at {input_path}."
@@ -144,10 +147,15 @@ def load_sde_metadata_from_zipfile(sde_zip_file: Path) -> SdeMetadata:
                     "variant": SdeVariant.JSONL,
                     "source_media": SourceMedia.JSONL,
                 }
-                return SdeMetadataRoot.model_validate(values).root
+                return msgspec.convert(values, type=SdeMetadata, strict=False)
         else:
             with zip_ref.open("_sde.yaml") as f:
-                sde_info = yaml_io.safe_load_IO(f)
+                try:
+                    sde_info = msgspec.yaml.decode(f.read())
+                except msgspec.DecodeError as exc:
+                    raise msgspec.DecodeError(
+                        f"Failed to decode _sde.yaml in '{sde_zip_file}': {exc}"
+                    ) from exc
                 sde_info = sde_info["sde"]
                 values: dict[str, Any] = {
                     "buildNumber": sde_info["buildNumber"],
@@ -155,7 +163,7 @@ def load_sde_metadata_from_zipfile(sde_zip_file: Path) -> SdeMetadata:
                     "variant": SdeVariant.YAML,
                     "source_media": SourceMedia.YAML,
                 }
-            return SdeMetadataRoot.model_validate(values).root
+            return msgspec.convert(values, type=SdeMetadata, strict=False)
 
 
 def load_sde_metadata_from_db(connection: sqlite3.Connection) -> SdeMetadata:

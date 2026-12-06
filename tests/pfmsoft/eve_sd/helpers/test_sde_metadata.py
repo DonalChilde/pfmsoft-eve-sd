@@ -3,6 +3,7 @@
 import zipfile
 from pathlib import Path
 
+import msgspec
 import pytest
 
 from pfmsoft.eve_sd.helpers.sde_metadata import (
@@ -95,6 +96,23 @@ class TestLoadSdeMetadataErrors:
         with pytest.raises(ValueError):
             load_sde_metadata(tmp_path)
 
+    def test_invalid_build_number_fails_validation(self, tmp_path: Path) -> None:
+        """Invalid metadata is rejected at the validation boundary."""
+        (tmp_path / "_sde.jsonl").write_text(
+            '{"_key":"sde","buildNumber":"invalid","releaseDate":"2025-01-01"}\n',
+            encoding="utf-8",
+        )
+        with pytest.raises(msgspec.ValidationError):
+            load_sde_metadata(tmp_path)
+
+    def test_numeric_build_number_is_coerced(self, tmp_path: Path) -> None:
+        """Numeric strings retain the existing Pydantic coercion behavior."""
+        (tmp_path / "_sde.jsonl").write_text(
+            '{"_key":"sde","buildNumber":"123","releaseDate":"2025-01-01"}\n',
+            encoding="utf-8",
+        )
+        assert load_sde_metadata(tmp_path).buildNumber == 123
+
 
 class TestLoadSdeMetadataFromZipfile:
     """Tests for load_sde_metadata_from_zipfile."""
@@ -121,3 +139,11 @@ class TestLoadSdeMetadataFromZipfile:
         metadata = load_sde_metadata_from_zipfile(zip_path)
         assert metadata.buildNumber == 8888
         assert metadata.variant == SdeVariant.YAML
+
+    def test_rejects_unsafe_yaml_in_zip(self, tmp_path: Path) -> None:
+        """Unsafe YAML tags in archive metadata are rejected."""
+        zip_path = self._make_zip(
+            tmp_path, "_sde.yaml", "sde: !!python/object/apply:os.system ['echo no']"
+        )
+        with pytest.raises(msgspec.DecodeError, match="sde.zip"):
+            load_sde_metadata_from_zipfile(zip_path)
