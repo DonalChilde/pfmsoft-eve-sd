@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from pfmsoft.eve_sd.errors import (
@@ -15,6 +14,7 @@ from pfmsoft.eve_sd.errors import (
 )
 from pfmsoft.eve_sd.importer import verify_stored_release
 from pfmsoft.eve_sd.models import RollbackResult
+from pfmsoft.eve_sd.release_dates import parse_release_date
 
 if TYPE_CHECKING:
     from pfmsoft.eve_sd.database import SdeDatabase
@@ -55,8 +55,11 @@ def rollback_database(database: SdeDatabase, *, release: str) -> RollbackResult:
             raise ReleaseIntegrityError(
                 f"Current release {previous_release_id!r} is missing."
             )
-        target_date = _parse_release_date(target_row[0], release)
-        current_date = _parse_release_date(current_date_row[0], previous_release_id)
+        target_date = parse_release_date(target_row[0], release)
+        current_date = parse_release_date(
+            current_date_row[0],
+            previous_release_id,
+        )
         if (target_date, release) > (current_date, previous_release_id):
             raise RollbackError(
                 f"Release {release!r} is newer than current release "
@@ -95,22 +98,3 @@ def rollback_database(database: SdeDatabase, *, release: str) -> RollbackResult:
     except BaseException:
         connection.rollback()
         raise
-
-
-def _parse_release_date(value: object, release_id: str) -> datetime:
-    """Parse a stored release timestamp as timezone-aware UTC."""
-    if not isinstance(value, str):
-        raise ReleaseIntegrityError(
-            f"Release {release_id!r} has an invalid stored date."
-        )
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError as error:
-        raise ReleaseIntegrityError(
-            f"Release {release_id!r} has an invalid stored date."
-        ) from error
-    if parsed.tzinfo is None or parsed.utcoffset() is None:
-        raise ReleaseIntegrityError(
-            f"Release {release_id!r} stored date has no timezone."
-        )
-    return parsed.astimezone(UTC)

@@ -26,6 +26,7 @@ from pfmsoft.eve_sd.models import (
     ReleaseManifest,
     ReleaseSummary,
 )
+from pfmsoft.eve_sd.release_dates import parse_release_date
 
 if TYPE_CHECKING:
     from pfmsoft.eve_sd.database import SdeDatabase
@@ -55,7 +56,7 @@ def list_releases(database: SdeDatabase) -> list[ReleaseSummary]:
         ReleaseSummary(
             release_id=release_id,
             build_number=build_number,
-            release_date=_parse_release_date(release_date, release_id),
+            release_date=parse_release_date(release_date, release_id),
             is_current=release_id == current_release_id,
         )
         for release_id, build_number, release_date in rows
@@ -423,25 +424,6 @@ def _required_bytes(value: object, label: str, release_id: str) -> bytes:
             f"Release {release_id!r} has invalid stored {label} bytes."
         )
     return value
-
-
-def _parse_release_date(value: object, release_id: str) -> datetime:
-    """Parse a normalized UTC release timestamp from storage."""
-    if not isinstance(value, str):
-        raise ReleaseIntegrityError(
-            f"Release {release_id!r} has an invalid stored date."
-        )
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError as error:
-        raise ReleaseIntegrityError(
-            f"Release {release_id!r} has an invalid stored date."
-        ) from error
-    if parsed.tzinfo is None or parsed.utcoffset() is None:
-        raise ReleaseIntegrityError(
-            f"Release {release_id!r} stored date has no timezone."
-        )
-    return parsed.astimezone(UTC)
 
 
 def _format_release_date(value: datetime) -> str:

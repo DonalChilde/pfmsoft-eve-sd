@@ -101,6 +101,20 @@ class RollbackResult:
 
 
 @dataclass(frozen=True, slots=True)
+class RetainReleaseRangeResult:
+    """Release range retained and orphaned data selected or removed."""
+
+    dry_run: bool
+    previous_current_release_id: str | None
+    current_release_id: str
+    oldest_release_id: str
+    retained_release_ids: tuple[str, ...]
+    removed_release_ids: tuple[str, ...]
+    dataset_content_count: int
+    schema_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class DatasetManifest:
     """Manifest metadata needed to retrieve one dataset and its schema."""
 

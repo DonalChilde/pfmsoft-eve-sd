@@ -21,6 +21,7 @@ from pfmsoft.eve_sd.models import (
     ImportSummary,
     ReleaseManifest,
     ReleaseSummary,
+    RetainReleaseRangeResult,
     RollbackResult,
 )
 
@@ -314,6 +315,27 @@ class SdeDatabase:
         from pfmsoft.eve_sd.rollback import rollback_database
 
         return rollback_database(self, release=release)
+
+    def retain_release_range(
+        self,
+        *,
+        current: str,
+        oldest: str,
+        dry_run: bool = True,
+    ) -> RetainReleaseRangeResult:
+        """Set the current release and retain the inclusive release range.
+
+        Releases outside ``oldest`` through ``current`` and their unreferenced
+        data are removed when ``dry_run`` is false.
+        """
+        from pfmsoft.eve_sd.history import retain_release_range
+
+        return retain_release_range(
+            self,
+            current=current,
+            oldest=oldest,
+            dry_run=dry_run,
+        )
 
     def __enter__(self) -> Self:
         """Return this open database as a context manager."""

@@ -44,6 +44,7 @@ from pfmsoft.eve_sd.models import (
     ReleaseManifest,
     ReleaseSummary,
     RemoteReleaseSummary,
+    RetainReleaseRangeResult,
     RollbackResult,
     TenantSummary,
 )
@@ -72,6 +73,7 @@ __all__ = [
     "ReleaseManifest",
     "ReleaseNotFoundError",
     "ReleaseSummary",
+    "RetainReleaseRangeResult",
     "RollbackError",
     "RollbackResult",
     "SdeClient",

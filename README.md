@@ -196,6 +196,30 @@ with SdeClient() as client:
 Rollback validates the target snapshot before making it current and preserves
 release history.
 
+Preview a retained release range before applying it:
+
+```python
+preview = database.retain_release_range(
+    current="20261202T110648Z",
+    oldest="20261201T110701Z",
+)
+print(preview.retained_release_ids)
+print(preview.removed_release_ids)
+print(preview.dataset_content_count, preview.schema_count)
+
+database.retain_release_range(
+    current="20261202T110648Z",
+    oldest="20261201T110701Z",
+    dry_run=False,
+)
+```
+
+The inclusive range keeps every release from `oldest` through `current` and
+sets `current` as the active release. Releases outside that range are removed.
+Dataset content or schemas are collected only when no retained release
+references them, so unchanged datasets remain available even if their content
+was first imported before `oldest`. Previews are the default.
+
 Legacy API pattern: create the SQLite database with the CLI first, then use the
 Python API to query it.
 
