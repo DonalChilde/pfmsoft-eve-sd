@@ -22,7 +22,12 @@ from pfmsoft.eve_sd.models import (
     RemoteReleaseSummary,
     TenantSummary,
 )
-from pfmsoft.eve_sd.settings import DEFAULT_TENANT, SERVICE_ROOT_URL
+from pfmsoft.eve_sd.settings import (
+    DEFAULT_TENANT,
+    LATEST,
+    RELEASE_URL,
+    SERVICE_ROOT_URL,
+)
 
 ProgressCallback = Callable[[DownloadProgress], None]
 
@@ -63,6 +68,11 @@ class SdeClient:
 
         self.tenant = tenant
         self.service_root_url = service_root_url.rstrip("/") + "/"
+        self._tenant_release_url = (
+            RELEASE_URL
+            if (tenant == DEFAULT_TENANT and self.service_root_url == SERVICE_ROOT_URL)
+            else f"{self.service_root_url}{quote(tenant, safe='')}/"
+        )
         self.max_concurrency = max_concurrency
         self.max_retries = max_retries
         self._client = (
@@ -105,8 +115,7 @@ class SdeClient:
         Raises:
             RemoteError: If the service response is invalid or unavailable.
         """
-        url = f"{self.service_root_url}{quote(self.tenant, safe='')}/"
-        payload = self._fetch_json(url, "release list")
+        payload = self._fetch_json(self._tenant_release_url, "release list")
         release_values = payload.get("releases")
         if not isinstance(release_values, list):
             raise RemoteError("The release list response has no 'releases' array.")
@@ -126,7 +135,7 @@ class SdeClient:
             )
         return releases
 
-    def get_release(self, release: str = "latest") -> ReleaseManifest:
+    def get_release(self, release: str = LATEST) -> ReleaseManifest:
         """Fetch and parse the complete manifest for a selected release.
 
         Args:
@@ -146,7 +155,7 @@ class SdeClient:
         self,
         output_root: Path,
         *,
-        release: str = "latest",
+        release: str = LATEST,
         progress: ProgressCallback | None = None,
     ) -> Path:
         """Download a complete release into an atomically published directory.
@@ -169,7 +178,7 @@ class SdeClient:
         """
         manifest_bytes, manifest = self._fetch_release_manifest(release)
         _validate_path_component(manifest.release_id, "release ID")
-        if release != "latest" and release != manifest.release_id:
+        if release != LATEST and release != manifest.release_id:
             raise ManifestError(
                 f"Requested release {release!r}, but the manifest identifies "
                 f"{manifest.release_id!r}."
@@ -282,8 +291,8 @@ class SdeClient:
         """Fetch manifest bytes and parse the pinned release metadata."""
         if not release:
             raise ValueError("release must be a non-empty string.")
-        path_segment = "latest" if release == "latest" else quote(release, safe="")
-        url = f"{self.service_root_url}{quote(self.tenant, safe='')}/{path_segment}/"
+        path_segment = LATEST if release == LATEST else quote(release, safe="")
+        url = f"{self._tenant_release_url}{path_segment}/"
         content = self._get_bytes(url, label=f"release {release!r} manifest")
         return content, parse_release_manifest(content)
 

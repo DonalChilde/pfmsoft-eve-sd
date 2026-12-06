@@ -305,3 +305,93 @@ def test_sync_rejects_a_client_for_another_tenant(tmp_path: Path) -> None:
             database.sync(client)
 
     assert requested == []
+
+
+def test_freshness_reports_empty_database_and_remote_datasets_as_added(
+    tmp_path: Path,
+) -> None:
+    """Freshness explicitly identifies an empty local database."""
+    manifest, assets = _release(
+        "20261202T110648Z",
+        "2026-12-02T11:06:48Z",
+        {"types": ("v1", [{"id": 1, "published": True}])},
+    )
+    latest = {"latest": manifest}
+    requested: list[str] = []
+
+    with (
+        SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database,
+        _client(latest, assets, requested) as client,
+    ):
+        freshness = database.freshness(client)
+
+    assert freshness.is_empty is True
+    assert freshness.local_release_id is None
+    assert freshness.local_build_number is None
+    assert freshness.remote_release_id == "20261202T110648Z"
+    assert freshness.remote_build_number == 2026
+    assert [
+        (dataset.dataset, dataset.status, dataset.local_version, dataset.remote_version)
+        for dataset in freshness.datasets
+    ] == [("types", "added", None, "v1")]
+    assert requested == ["/tranquility/latest/"]
+
+
+def test_freshness_compares_dataset_versions_without_mutating_database(
+    tmp_path: Path,
+) -> None:
+    """Freshness reports membership/version changes without downloading assets."""
+    first_manifest, first_assets = _release(
+        "20261201T110701Z",
+        "2026-12-01T11:07:01Z",
+        {
+            "types": ("v1", [{"id": 1, "published": True}]),
+            "groups": ("v1", [{"id": 2, "published": True}]),
+            "removed": ("v1", [{"id": 3, "published": True}]),
+        },
+    )
+    second_manifest, second_assets = _release(
+        "20261202T110648Z",
+        "2026-12-02T11:06:48Z",
+        {
+            "types": ("v1", [{"id": 1, "published": True}]),
+            "groups": ("v2", [{"id": 2, "published": False}]),
+            "added": ("v1", [{"id": 4, "published": True}]),
+        },
+    )
+    latest = {"latest": first_manifest}
+    requested: list[str] = []
+
+    with (
+        SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database,
+        _client(latest, first_assets | second_assets, requested) as client,
+    ):
+        database.sync(client)
+        latest["latest"] = second_manifest
+        requested.clear()
+
+        freshness = database.freshness(client)
+
+        assert freshness.is_empty is False
+        assert freshness.local_release_id == "20261201T110701Z"
+        assert freshness.local_build_number == 2026
+        assert freshness.remote_release_id == "20261202T110648Z"
+        assert freshness.remote_build_number == 2026
+        assert [
+            (
+                dataset.dataset,
+                dataset.status,
+                dataset.local_version,
+                dataset.remote_version,
+            )
+            for dataset in freshness.datasets
+        ] == [
+            ("added", "added", None, "v1"),
+            ("groups", "changed", "v1", "v2"),
+            ("removed", "removed", "v1", None),
+            ("types", "unchanged", "v1", "v1"),
+        ]
+        assert requested == ["/tranquility/latest/"]
+        assert database.connection.execute(
+            "SELECT current_release_id FROM database_settings"
+        ).fetchone() == ("20261201T110701Z",)

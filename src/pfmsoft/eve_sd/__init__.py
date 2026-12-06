@@ -27,8 +27,11 @@ from pfmsoft.eve_sd.errors import (
 )
 from pfmsoft.eve_sd.metadata import parse_record_schema, parse_release_manifest
 from pfmsoft.eve_sd.models import (
+    DatasetFreshness,
     DatasetManifest,
     DownloadProgress,
+    FreshnessReport,
+    FreshnessStatus,
     ImportSummary,
     KeyType,
     RecordSchema,
@@ -41,8 +44,11 @@ __all__ = [
     "DatabaseError",
     "DatabaseFormatError",
     "DatasetManifest",
+    "DatasetFreshness",
     "DownloadError",
     "DownloadProgress",
+    "FreshnessReport",
+    "FreshnessStatus",
     "ImportSummary",
     "IncompatibleSchemaError",
     "KeyType",

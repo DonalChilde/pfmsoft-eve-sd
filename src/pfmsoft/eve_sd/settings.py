@@ -27,9 +27,11 @@ SERVICE_ROOT_URL: str = "https://sde.evetech.net/"
 """Lists tenants, with the tenant url."""
 DEFAULT_TENANT: str = "tranquility"
 """The default tenant used by SdeClient."""
-DEFAULT_URL: str = f"{SERVICE_ROOT_URL}{DEFAULT_TENANT}/"
+RELEASE_URL: str = f"{SERVICE_ROOT_URL}{DEFAULT_TENANT}/"
 """Lists releases for the default tenant."""
-LATEST_RELEASE_URL: str = f"{DEFAULT_URL}latest/"
+LATEST = "latest"
+"""The latest release identifier used in URLs."""
+LATEST_RELEASE_URL: str = f"{RELEASE_URL}{LATEST}/"
 """Provides the latest manifest for the default tenant."""
 
 
@@ -45,8 +47,8 @@ class EveSDSettings:
     """The URL to fetch the latest SDE release manifest."""
     sde_service_root_url: str = SERVICE_ROOT_URL
     """The root URL for the SDE service."""
-    sde_default_url: str = DEFAULT_URL
-    """The URL for the default tenant."""
+    sde_release_url: str = RELEASE_URL
+    """The release URL for the default tenant."""
 
 
 class ApplicationSettingsPydantic(BaseSettings):
@@ -103,7 +105,7 @@ def _initialize_settings(application_directory: Path) -> EveSDSettings:
         application_directory=application_directory,
         logging_directory=application_directory / "logs",
         sde_service_root_url=SERVICE_ROOT_URL,
-        sde_default_url=DEFAULT_URL,
+        sde_release_url=RELEASE_URL,
         sde_latest_release_manifest_url=LATEST_RELEASE_URL,
     )
     # Ensure that the application directories exist.

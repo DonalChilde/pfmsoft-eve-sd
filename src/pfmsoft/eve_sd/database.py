@@ -14,7 +14,7 @@ from pfmsoft.eve_sd.errors import (
     DatabaseFormatError,
     TenantMismatchError,
 )
-from pfmsoft.eve_sd.models import DownloadProgress, ImportSummary
+from pfmsoft.eve_sd.models import DownloadProgress, FreshnessReport, ImportSummary
 
 if TYPE_CHECKING:
     from pfmsoft.eve_sd.client import SdeClient
@@ -205,6 +205,27 @@ class SdeDatabase:
         from pfmsoft.eve_sd.sync import sync_database
 
         return sync_database(self, client, progress=progress)
+
+    def freshness(self, client: SdeClient) -> FreshnessReport:
+        """Compare the local current release with remote latest without syncing.
+
+        Args:
+            client: HTTP client configured for the database tenant.
+
+        Returns:
+            Local and remote release metadata with per-dataset changes. An
+            empty database is identified by ``is_empty`` and has no local
+            release ID or build number.
+
+        Raises:
+            TenantMismatchError: If the client is configured for another tenant.
+            RemoteError: If the remote latest manifest cannot be retrieved.
+            ManifestError: If the remote manifest is invalid.
+            DatabaseError: If local release metadata cannot be read or verified.
+        """
+        from pfmsoft.eve_sd.freshness import compare_freshness
+
+        return compare_freshness(self, client)
 
     def __enter__(self) -> Self:
         """Return this open database as a context manager."""

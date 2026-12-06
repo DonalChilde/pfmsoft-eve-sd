@@ -6,6 +6,7 @@ from typing import Literal
 
 KeyType = Literal["integer", "string"]
 DownloadAssetType = Literal["jsonl", "schema"]
+FreshnessStatus = Literal["added", "removed", "changed", "unchanged"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +44,28 @@ class ImportSummary:
     changed: tuple[str, ...]
     reused: tuple[str, ...]
     removed: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class DatasetFreshness:
+    """Local-to-remote change status for one dataset."""
+
+    dataset: str
+    status: FreshnessStatus
+    local_version: str | None
+    remote_version: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class FreshnessReport:
+    """Comparison of the local current release and remote latest."""
+
+    local_release_id: str | None
+    local_build_number: int | None
+    remote_release_id: str
+    remote_build_number: int
+    is_empty: bool
+    datasets: tuple[DatasetFreshness, ...]
 
 
 @dataclass(frozen=True, slots=True)

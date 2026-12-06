@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from pfmsoft.eve_sd.errors import DatabaseError, TenantMismatchError
 from pfmsoft.eve_sd.importer import import_sync_release
 from pfmsoft.eve_sd.models import DownloadProgress, ImportSummary
+from pfmsoft.eve_sd.settings import LATEST
 
 if TYPE_CHECKING:
     from pfmsoft.eve_sd.client import SdeClient
@@ -30,7 +31,7 @@ def sync_database(
             f"{client.tenant!r}."
         )
 
-    manifest_bytes, manifest = client._fetch_release_manifest("latest")
+    manifest_bytes, manifest = client._fetch_release_manifest(LATEST)
     try:
         stored_versions = set(
             database.connection.execute(

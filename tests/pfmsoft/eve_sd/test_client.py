@@ -11,7 +11,7 @@ from httpx2 import Client, MockTransport, Request, Response
 
 from pfmsoft.eve_sd import SdeClient, SdeDatabase
 from pfmsoft.eve_sd.errors import DownloadError
-from pfmsoft.eve_sd.settings import DEFAULT_TENANT, SERVICE_ROOT_URL
+from pfmsoft.eve_sd.settings import DEFAULT_TENANT, RELEASE_URL, SERVICE_ROOT_URL
 
 MANIFEST = {
     "release": "release-1",
@@ -90,6 +90,83 @@ def test_list_tenants_and_releases() -> None:
     assert tenants[0].tenant_url.endswith("/tranquility/")
     assert releases[0].release_id == "release-1"
     assert releases[0].release_url.endswith("/release-1/")
+
+
+def test_download_two_explicitly_selected_releases(tmp_path: Path) -> None:
+    """Each available release key downloads its own manifest and assets."""
+    release_ids = ("release-new", "release-previous")
+    manifests = {
+        release_id: {
+            "release": release_id,
+            "buildNumber": index,
+            "releaseDate": f"2026-12-0{index}T11:06:48Z",
+            "tables": {
+                "types": {
+                    "version": f"types-{release_id}",
+                    "jsonl": {
+                        "url": f"https://cdn.example/{release_id}/types.jsonl",
+                        "recordSchemaUrl": (
+                            f"https://cdn.example/{release_id}/types.schema.json"
+                        ),
+                    },
+                }
+            },
+        }
+        for index, release_id in enumerate(release_ids, start=2)
+    }
+    requested: list[str] = []
+
+    def handler(request: Request) -> Response:
+        requested.append(str(request.url))
+        if request.url.path == "/tranquility/":
+            return Response(
+                200,
+                json={
+                    "releases": [
+                        {
+                            "release": release_id,
+                            "releaseUrl": f"{RELEASE_URL}{release_id}/",
+                        }
+                        for release_id in release_ids
+                    ]
+                },
+            )
+        for release_id, manifest in manifests.items():
+            if request.url.path == f"/tranquility/{release_id}/":
+                return Response(200, json=manifest)
+            if request.url.path == f"/{release_id}/types.jsonl":
+                return Response(200, content=b'{"typeID": 1}\n')
+            if request.url.path == f"/{release_id}/types.schema.json":
+                return Response(
+                    200,
+                    json={
+                        "type": "object",
+                        "x-sde-key": "typeID",
+                        "properties": {"typeID": {"type": "integer"}},
+                    },
+                )
+        raise AssertionError(f"Unexpected URL: {request.url}")
+
+    with _client(handler) as sde:
+        releases = sde.list_releases()
+        destinations = [
+            sde.download_release(tmp_path, release=release.release_id)
+            for release in releases
+        ]
+
+    assert tuple(release.release_id for release in releases) == release_ids
+    assert destinations == [tmp_path / release_id for release_id in release_ids]
+    for release_id, destination in zip(release_ids, destinations, strict=True):
+        assert (
+            json.loads((destination / f"{release_id}-manifest.json").read_bytes())[
+                "release"
+            ]
+            == release_id
+        )
+        assert (destination / "data" / "types.jsonl").read_bytes() == (
+            b'{"typeID": 1}\n'
+        )
+    assert all(f"{RELEASE_URL}{release_id}/" in requested for release_id in release_ids)
 
 
 def test_download_release_uses_pinned_manifest_urls_and_layout(
