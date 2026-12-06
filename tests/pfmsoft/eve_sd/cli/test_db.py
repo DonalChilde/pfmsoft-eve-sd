@@ -1,0 +1,570 @@
+"""Tests for the rewrite-era database CLI commands."""
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from pfmsoft.eve_sd import (
+    DatasetFreshness,
+    DownloadProgress,
+    FreshnessReport,
+    ImportSummary,
+    SdeDatabase,
+)
+from pfmsoft.eve_sd.cli.main_typer import app
+from pfmsoft.eve_sd.settings import EveSDSettings
+
+runner = CliRunner()
+
+SUMMARY = ImportSummary(
+    release_id="r2",
+    added=("new",),
+    changed=("types",),
+    reused=("groups",),
+    removed=("old",),
+)
+SUMMARY_JSON = {
+    "release_id": "r2",
+    "added": ["new"],
+    "changed": ["types"],
+    "reused": ["groups"],
+    "removed": ["old"],
+}
+
+
+@pytest.fixture(autouse=True)
+def isolate_cli_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prevent CLI initialization from changing real settings or logging."""
+    settings = EveSDSettings(tmp_path, tmp_path / "logs")
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.main_typer.get_settings", lambda: settings)
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.main_typer.setup_logging", lambda *, log_dir: None
+    )
+
+
+@pytest.fixture
+def database_path(tmp_path: Path) -> Path:
+    """Create an empty test-tenant database and return its path."""
+    path = tmp_path / "sde.db"
+    SdeDatabase.create(path, tenant="test").close()
+    return path
+
+
+def test_init_creates_database_and_refuses_existing_path(tmp_path: Path) -> None:
+    """Init creates an empty tenant database and never replaces an existing file."""
+    path = tmp_path / "nested" / "database" / "sde.db"
+
+    created = runner.invoke(app, ["db", "init", "--db", str(path), "--tenant", "test"])
+    repeated = runner.invoke(app, ["db", "init", "--db", str(path), "--tenant", "test"])
+
+    assert created.exit_code == 0, created.output
+    assert json.loads(created.stdout) == {"database": str(path), "tenant": "test"}
+    with SdeDatabase.open(path) as database:
+        assert database.tenant == "test"
+    assert repeated.exit_code == 1
+    assert repeated.stdout == ""
+    assert "Error:" in repeated.stderr
+
+
+def test_import_passes_source_directory_and_emits_summary(
+    database_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Import delegates the --from directory to the database and emits JSON."""
+    source = tmp_path / "release"
+    source.mkdir()
+    received: list[Path] = []
+
+    def import_release(self: SdeDatabase, directory: Path) -> ImportSummary:
+        received.append(directory)
+        return SUMMARY
+
+    monkeypatch.setattr(SdeDatabase, "import_release", import_release)
+
+    result = runner.invoke(
+        app, ["db", "import", "--db", str(database_path), "--from", str(source)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert received == [source]
+    assert json.loads(result.stdout) == SUMMARY_JSON
+    assert "Warning:" in result.stderr
+    assert "tenant cannot be verified" in result.stderr
+    assert "test" in result.stderr
+
+
+def test_import_reports_missing_database(tmp_path: Path) -> None:
+    """Commands that need a database open it rather than creating one."""
+    path = tmp_path / "missing.db"
+    source = tmp_path / "release"
+    source.mkdir()
+
+    result = runner.invoke(
+        app, ["db", "import", "--db", str(path), "--from", str(source)]
+    )
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "Database does not exist" in result.stderr
+    assert not path.exists()
+
+
+def test_sync_uses_database_tenant_and_emits_only_json(
+    database_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sync builds a client for the database tenant without progress chatter."""
+    tenants: list[str] = []
+    progress_callbacks: list[Callable[[DownloadProgress], None] | None] = []
+
+    class FakeClient:
+        def __init__(self, *, tenant: str) -> None:
+            tenants.append(tenant)
+            self.tenant = tenant
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    def sync(
+        self: SdeDatabase,
+        client: FakeClient,
+        *,
+        progress: Callable[[DownloadProgress], None] | None = None,
+    ) -> ImportSummary:
+        progress_callbacks.append(progress)
+        if progress is not None:
+            progress(DownloadProgress("types", "jsonl", 1, 2))
+        return SUMMARY
+
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.db.SdeClient", FakeClient)
+    monkeypatch.setattr(SdeDatabase, "sync", sync)
+
+    result = runner.invoke(app, ["db", "sync", "--db", str(database_path)])
+
+    assert result.exit_code == 0, result.output
+    assert tenants == ["test"]
+    assert progress_callbacks == [None]
+    assert json.loads(result.stdout) == SUMMARY_JSON
+    assert result.stderr == ""
+
+
+def _write_release(
+    root: Path,
+    *,
+    release_id: str = "r1",
+    release_date: str = "2026-12-01T11:07:01Z",
+) -> Path:
+    """Write a complete release with integer- and string-keyed datasets."""
+    build_number = int(release_id[1:])
+    tables: dict[str, tuple[dict[str, object], list[dict[str, object]]]] = {
+        "types": (
+            {
+                "type": "object",
+                "x-sde-key": "id",
+                "properties": {"id": {"type": "integer"}},
+            },
+            [
+                {"id": 2, "name": "b" if release_id == "r1" else f"{release_id}-b"},
+                {"id": 1, "name": "a" if release_id == "r1" else f"{release_id}-a"},
+            ],
+        ),
+        "names": (
+            {
+                "type": "object",
+                "x-sde-key": "name",
+                "properties": {"name": {"type": "string"}},
+            },
+            [{"name": "587" if release_id == "r1" else f"{release_id}-587"}],
+        ),
+    }
+    release_dir = root / release_id
+    (release_dir / "data").mkdir(parents=True)
+    (release_dir / "schemas").mkdir()
+    manifest_tables: dict[str, object] = {}
+    for name, (schema, records) in tables.items():
+        manifest_tables[name] = {
+            "version": f"{name}-{release_id}",
+            "jsonl": {
+                "url": f"https://example.test/{release_id}/{name}.jsonl",
+                "recordSchemaUrl": (
+                    f"https://example.test/{release_id}/{name}.schema.json"
+                ),
+            },
+        }
+        (release_dir / "data" / f"{name}.jsonl").write_text(
+            "".join(json.dumps(record) + "\n" for record in records),
+            encoding="utf-8",
+        )
+        (release_dir / "schemas" / f"{name}.schema.json").write_text(
+            json.dumps(schema), encoding="utf-8"
+        )
+    manifest = {
+        "release": release_id,
+        "buildNumber": build_number,
+        "releaseDate": release_date,
+        "tables": manifest_tables,
+    }
+    (release_dir / f"{release_id}-manifest.json").write_text(
+        json.dumps(manifest), encoding="utf-8"
+    )
+    return release_dir
+
+
+@pytest.fixture
+def populated_path(database_path: Path, tmp_path: Path) -> Path:
+    """Return a test database containing one imported release."""
+    with SdeDatabase.open(database_path) as database:
+        database.import_release(_write_release(tmp_path / "releases"))
+    return database_path
+
+
+@pytest.fixture
+def history_path(database_path: Path, tmp_path: Path) -> Path:
+    """Return a database with three retained releases and r3 current."""
+    with SdeDatabase.open(database_path) as database:
+        for release_id, release_date in (
+            ("r1", "2026-12-01T11:07:01Z"),
+            ("r2", "2026-12-02T11:06:48Z"),
+            ("r3", "2026-12-03T11:06:48Z"),
+        ):
+            database.import_release(
+                _write_release(
+                    tmp_path / "releases",
+                    release_id=release_id,
+                    release_date=release_date,
+                )
+            )
+    return database_path
+
+
+def _invoke_json(*args: str) -> object:
+    """Invoke a successful command and decode its JSON stdout."""
+    result = runner.invoke(app, ["db", *args])
+    assert result.exit_code == 0, result.output
+    return json.loads(result.stdout)
+
+
+def test_release_queries_emit_json(populated_path: Path) -> None:
+    """Release and dataset metadata commands emit API results as JSON."""
+    db = str(populated_path)
+
+    releases = _invoke_json("releases", "--db", db)
+    manifest = _invoke_json("release", "--db", db, "--release", "r1")
+    datasets = _invoke_json("datasets", "--db", db)
+
+    assert releases == [
+        {
+            "release_id": "r1",
+            "build_number": 1,
+            "release_date": "2026-12-01T11:07:01Z",
+            "is_current": True,
+        }
+    ]
+    assert isinstance(manifest, dict)
+    assert manifest["release"] == "r1"
+    assert isinstance(datasets, list)
+    assert {dataset["name"] for dataset in datasets} == {"types", "names"}
+
+
+def test_dataset_queries_emit_json(populated_path: Path) -> None:
+    """Schema, count, and records commands query the selected dataset."""
+    db = str(populated_path)
+
+    schema = _invoke_json("schema", "--db", db, "--dataset", "types")
+    count = _invoke_json("count", "--db", db, "--dataset", "types")
+    records = _invoke_json(
+        "records", "--db", db, "--dataset", "types", "--limit", "1", "--offset", "1"
+    )
+
+    assert isinstance(schema, dict)
+    assert schema["x-sde-key"] == "id"
+    assert count == 2
+    assert records == [[2, {"id": 2, "name": "b"}]]
+
+
+def test_get_parses_key_by_dataset_key_type(populated_path: Path) -> None:
+    """Get parses integer keys for integer datasets and keeps string keys."""
+    db = str(populated_path)
+
+    integer = _invoke_json("get", "--db", db, "--dataset", "types", "--key", "1")
+    string = _invoke_json("get", "--db", db, "--dataset", "names", "--key", "587")
+
+    assert integer == {"id": 1, "name": "a"}
+    assert string == {"name": "587"}
+
+
+@pytest.mark.parametrize(
+    ("dataset", "key", "message"),
+    [
+        ("types", "99", "Record 99 is not present"),
+        ("types", "abc", "integer record key"),
+        ("missing", "1", "Dataset 'missing' is not present"),
+    ],
+)
+def test_get_reports_missing_or_invalid_records(
+    populated_path: Path, dataset: str, key: str, message: str
+) -> None:
+    """Missing records, bad keys, and unknown datasets are nonzero errors."""
+    result = runner.invoke(
+        app,
+        ["db", "get", "--db", str(populated_path), "--dataset", dataset, "--key", key],
+    )
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert message in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("command", "option"),
+    [("get", "--key"), ("records", "--limit"), ("records", "--offset")],
+)
+def test_query_reports_oversized_integers(
+    populated_path: Path, command: str, option: str
+) -> None:
+    """Out-of-range SQLite integers are reported as user errors."""
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            command,
+            "--db",
+            str(populated_path),
+            "--dataset",
+            "types",
+            option,
+            str(2**63),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "Error:" in result.stderr
+    assert "SQLite" in result.stderr
+
+
+def test_query_reports_unknown_release(populated_path: Path) -> None:
+    """Selecting a release that is not retained is a nonzero error."""
+    result = runner.invoke(
+        app, ["db", "release", "--db", str(populated_path), "--release", "nope"]
+    )
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "Error:" in result.stderr
+
+
+def test_freshness_uses_database_tenant_and_emits_report(
+    database_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Freshness compares against a client for the database tenant."""
+    tenants: list[str] = []
+    report = FreshnessReport(
+        local_release_id=None,
+        local_build_number=None,
+        remote_release_id="r1",
+        remote_build_number=1,
+        is_empty=True,
+        datasets=(DatasetFreshness("types", "added", None, "v1"),),
+    )
+
+    class FakeClient:
+        def __init__(self, *, tenant: str) -> None:
+            tenants.append(tenant)
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.db.SdeClient", FakeClient)
+    monkeypatch.setattr(SdeDatabase, "freshness", lambda self, client: report)
+
+    output = _invoke_json("freshness", "--db", str(database_path))
+
+    assert tenants == ["test"]
+    assert output == {
+        "local_release_id": None,
+        "local_build_number": None,
+        "remote_release_id": "r1",
+        "remote_build_number": 1,
+        "is_empty": True,
+        "datasets": [
+            {
+                "dataset": "types",
+                "status": "added",
+                "local_version": None,
+                "remote_version": "v1",
+            }
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("indent_args", "expected"),
+    [
+        ([], '[\n  {\n    "release_id": "r1",'),
+        (["--indent", "0"], '[{"release_id": "r1", '),
+        (["--indent", "-1"], '[{"release_id":"r1",'),
+    ],
+)
+def test_indent_formats_json_output(
+    populated_path: Path, indent_args: list[str], expected: str
+) -> None:
+    """JSON output defaults to two-space indent; 0 is one line; negative compact."""
+    result = runner.invoke(
+        app, ["db", "releases", "--db", str(populated_path), *indent_args]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.startswith(expected)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["remote", "tenants"],
+        ["remote", "releases"],
+        ["remote", "release"],
+        ["download"],
+        *(
+            ["db", name]
+            for name in (
+                "init",
+                "import",
+                "sync",
+                "freshness",
+                "releases",
+                "release",
+                "datasets",
+                "schema",
+                "count",
+                "get",
+                "records",
+            )
+        ),
+    ],
+)
+def test_json_commands_offer_indent(command: list[str]) -> None:
+    """Every command that writes JSON exposes the --indent option."""
+    result = runner.invoke(app, [*command, "--help"])
+
+    assert result.exit_code == 0, result.output
+    assert "--indent" in result.stdout
+
+
+def test_rollback_activates_selected_earlier_release(history_path: Path) -> None:
+    """Rollback activates an intact prior release and returns its result."""
+    result = runner.invoke(
+        app,
+        ["db", "rollback", "--db", str(history_path), "--release", "r1"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {
+        "previous_release_id": "r3",
+        "current_release_id": "r1",
+    }
+    with SdeDatabase.open(history_path) as database:
+        assert database.get_release().release_id == "r1"
+        assert len(database.list_releases()) == 3
+
+
+def test_rollback_reports_unknown_release(history_path: Path) -> None:
+    """Rollback of an unretained release is reported as a nonzero error."""
+    result = runner.invoke(
+        app,
+        ["db", "rollback", "--db", str(history_path), "--release", "missing"],
+    )
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "not retained" in result.stderr
+
+
+def test_retain_previews_by_default_without_changing_database(
+    history_path: Path,
+) -> None:
+    """The retention preview lists the inclusive window but leaves DB unchanged."""
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "retain",
+            "--db",
+            str(history_path),
+            "--current",
+            "r2",
+            "--oldest",
+            "r1",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {
+        "dry_run": True,
+        "previous_current_release_id": "r3",
+        "current_release_id": "r2",
+        "oldest_release_id": "r1",
+        "retained_release_ids": ["r2", "r1"],
+        "removed_release_ids": ["r3"],
+        "dataset_content_count": 2,
+        "schema_count": 0,
+    }
+    with SdeDatabase.open(history_path) as database:
+        assert database.get_release().release_id == "r3"
+        assert len(database.list_releases()) == 3
+
+
+def test_retain_apply_sets_current_and_deletes_outside_range(
+    history_path: Path,
+) -> None:
+    """--apply retains the inclusive range and makes --current active."""
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "retain",
+            "--db",
+            str(history_path),
+            "--current",
+            "r2",
+            "--oldest",
+            "r2",
+            "--apply",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.stdout)
+    assert payload["dry_run"] is False
+    assert payload["current_release_id"] == "r2"
+    assert payload["retained_release_ids"] == ["r2"]
+    assert payload["removed_release_ids"] == ["r3", "r1"]
+    assert payload["dataset_content_count"] == 4
+    with SdeDatabase.open(history_path) as database:
+        assert database.get_release().release_id == "r2"
+        assert [summary.release_id for summary in database.list_releases()] == ["r2"]
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [
+        ("rollback", ["--db", "unused", "--release", "r1"]),
+        (
+            "retain",
+            ["--db", "unused", "--current", "r2", "--oldest", "r1"],
+        ),
+    ],
+)
+def test_state_commands_offer_indent(name: str, arguments: list[str]) -> None:
+    """State-changing commands expose the shared JSON indentation option."""
+    result = runner.invoke(app, ["db", name, *arguments, "--help"])
+
+    assert result.exit_code == 0, result.output
+    assert "--indent" in result.stdout
