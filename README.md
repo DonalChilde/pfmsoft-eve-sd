@@ -5,10 +5,6 @@
 It discovers releases, downloads JSONL datasets and their schemas, and stores
 queryable release snapshots in SQLite.
 
-The current implementation uses database format 2. Databases created by
-earlier versions, including rewrite-format databases, must be rebuilt from the
-SDE.
-
 ## Installation
 
 Python 3.15 or newer is required. Install from the repository with
@@ -16,6 +12,13 @@ Python 3.15 or newer is required. Install from the repository with
 
 ```bash
 uv tool install --from git+https://github.com/DonalChilde/pfmsoft-eve-sd.git pfmsoft-eve-sd
+eve-sd --help
+```
+
+Or install the published package with pip:
+
+```bash
+python -m pip install pfmsoft-eve-sd
 eve-sd --help
 ```
 
