@@ -37,8 +37,12 @@ eve-sd db retain --db ./sde.db --current <id> --oldest <id> [--apply]
 Commands write JSON to stdout and errors or download progress to stderr.
 JSON is indented two spaces by default; use `--indent 0` for a single line or a
 negative value such as `--indent -1` for compact output.
-Use `--quiet` with `download` or `db sync` to suppress progress. `db init`
-refuses an existing path; other `db` commands require an existing database.
+Use `--quiet` (or `-q`) with `download` to suppress progress.
+`db sync` emits only its JSON change report and no download progress.
+`db init` creates missing parent directories but refuses an existing path;
+other `db` commands require an existing database. `download` creates missing
+output-root parent directories and refuses to replace an existing directory
+for the selected release.
 Query commands default to the current release; `--release` selects another
 retained release. `db get` parses `--key` using the dataset's key type and
 treats a missing record as an error. `db records` emits `[key, record]` pairs.

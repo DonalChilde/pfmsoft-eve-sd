@@ -10,7 +10,6 @@ from pfmsoft.eve_sd.cli.output import (
     DEFAULT_INDENT,
     IndentOption,
     report_errors,
-    show_download_progress,
     write_json,
 )
 from pfmsoft.eve_sd.errors import InvalidRecordKeyError
@@ -64,21 +63,15 @@ def import_release(
 @app.command()
 def sync(
     db: DatabaseOption,
-    quiet: Annotated[
-        bool, typer.Option("--quiet", help="Suppress download progress.")
-    ] = False,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Incrementally synchronize the latest release for the database tenant."""
+    """Synchronize the latest release and emit only its JSON change report."""
     with (
         report_errors(),
         SdeDatabase.open(db) as database,
         SdeClient(tenant=database.tenant) as client,
     ):
-        write_json(
-            database.sync(client, progress=None if quiet else show_download_progress),
-            indent=indent,
-        )
+        write_json(database.sync(client), indent=indent)
 
 
 @app.command()

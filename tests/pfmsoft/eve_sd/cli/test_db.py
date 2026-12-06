@@ -55,7 +55,7 @@ def database_path(tmp_path: Path) -> Path:
 
 def test_init_creates_database_and_refuses_existing_path(tmp_path: Path) -> None:
     """Init creates an empty tenant database and never replaces an existing file."""
-    path = tmp_path / "sde.db"
+    path = tmp_path / "nested" / "database" / "sde.db"
 
     created = runner.invoke(app, ["db", "init", "--db", str(path), "--tenant", "test"])
     repeated = runner.invoke(app, ["db", "init", "--db", str(path), "--tenant", "test"])
@@ -108,11 +108,12 @@ def test_import_reports_missing_database(tmp_path: Path) -> None:
     assert not path.exists()
 
 
-def test_sync_uses_database_tenant_and_reports_progress(
+def test_sync_uses_database_tenant_and_emits_only_json(
     database_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Sync builds a client for the database tenant and reports progress."""
+    """Sync builds a client for the database tenant without progress chatter."""
     tenants: list[str] = []
+    progress_callbacks: list[Callable[[DownloadProgress], None] | None] = []
 
     class FakeClient:
         def __init__(self, *, tenant: str) -> None:
@@ -131,6 +132,7 @@ def test_sync_uses_database_tenant_and_reports_progress(
         *,
         progress: Callable[[DownloadProgress], None] | None = None,
     ) -> ImportSummary:
+        progress_callbacks.append(progress)
         if progress is not None:
             progress(DownloadProgress("types", "jsonl", 1, 2))
         return SUMMARY
@@ -139,14 +141,12 @@ def test_sync_uses_database_tenant_and_reports_progress(
     monkeypatch.setattr(SdeDatabase, "sync", sync)
 
     result = runner.invoke(app, ["db", "sync", "--db", str(database_path)])
-    quiet = runner.invoke(app, ["db", "sync", "--db", str(database_path), "--quiet"])
 
     assert result.exit_code == 0, result.output
-    assert tenants == ["test", "test"]
+    assert tenants == ["test"]
+    assert progress_callbacks == [None]
     assert json.loads(result.stdout) == SUMMARY_JSON
-    assert "[1/2] types (jsonl)" in result.stderr
-    assert quiet.exit_code == 0, quiet.output
-    assert quiet.stderr == ""
+    assert result.stderr == ""
 
 
 def _write_release(

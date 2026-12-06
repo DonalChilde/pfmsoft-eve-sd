@@ -93,11 +93,12 @@ def test_remote_commands_use_client_and_emit_json(
     assert requested == ["/", "/test/", "/test/r1/"]
 
 
-@pytest.mark.parametrize("quiet", [False, True])
+@pytest.mark.parametrize("quiet_option", [None, "--quiet", "-q"])
 def test_download_reports_json_path_and_optional_stderr_progress(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, quiet: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, quiet_option: str | None
 ) -> None:
     """Download uses the requested release and sends progress only to stderr."""
+    quiet = quiet_option is not None
     client = MagicMock(spec=SdeClient)
     client.__enter__.return_value = client
 
@@ -119,8 +120,8 @@ def test_download_reports_json_path_and_optional_stderr_progress(
     factory = MagicMock(return_value=client)
     monkeypatch.setattr("pfmsoft.eve_sd.cli.download.SdeClient", factory)
     args = ["download", "--to", str(tmp_path), "--tenant", "test", "--release", "r1"]
-    if quiet:
-        args.append("--quiet")
+    if quiet_option is not None:
+        args.append(quiet_option)
 
     result = runner.invoke(app, args)
 

@@ -39,6 +39,15 @@ def test_create_and_open_database(tmp_path: Path) -> None:
         assert database.connection.execute("PRAGMA foreign_keys").fetchone() == (1,)
 
 
+def test_create_makes_missing_parent_directories(tmp_path: Path) -> None:
+    """Creating a database creates any missing parent directories."""
+    path = tmp_path / "nested" / "database" / "sde.db"
+
+    with SdeDatabase.create(path, tenant="tranquility") as database:
+        assert database.path == path
+    assert path.is_file()
+
+
 def test_create_refuses_existing_path(tmp_path: Path) -> None:
     """Creation never replaces an existing path."""
     path = tmp_path / "existing.db"

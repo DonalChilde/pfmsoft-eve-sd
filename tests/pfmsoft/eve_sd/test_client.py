@@ -203,10 +203,12 @@ def test_download_release_uses_pinned_manifest_urls_and_layout(
             )
         raise AssertionError(f"Unexpected URL: {request.url}")
 
+    output_root = tmp_path / "nested" / "downloads"
     with _client(handler) as sde:
-        destination = sde.download_release(tmp_path, progress=progress.append)
+        destination = sde.download_release(output_root, progress=progress.append)
 
-    assert destination == tmp_path / "release-1"
+    assert destination == output_root / "release-1"
+    assert output_root.is_dir()
     assert (destination / "release-1-manifest.json").read_bytes() == manifest_bytes
     assert (destination / "data" / "types.jsonl").read_bytes() == b'{"typeID": 1}\n'
     assert (

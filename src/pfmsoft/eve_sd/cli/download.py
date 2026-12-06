@@ -28,7 +28,7 @@ def download(
         str, typer.Option("--release", help="Release ID or latest.")
     ] = LATEST,
     quiet: Annotated[
-        bool, typer.Option("--quiet", help="Suppress download progress.")
+        bool, typer.Option("--quiet", "-q", help="Suppress download progress.")
     ] = False,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:

@@ -54,7 +54,8 @@ class SdeDatabase:
         """Create a new empty database using the current format.
 
         Args:
-            path: Destination database path.
+            path: Destination database path. Missing parent directories are
+                created as needed.
             tenant: Tenant this database will contain.
 
         Returns:
@@ -71,6 +72,7 @@ class SdeDatabase:
         connection: sqlite3.Connection | None = None
         created_file = False
         try:
+            database_path.parent.mkdir(parents=True, exist_ok=True)
             with database_path.open("xb"):
                 created_file = True
             connection = sqlite3.connect(database_path)
