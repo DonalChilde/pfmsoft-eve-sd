@@ -509,6 +509,8 @@ class SdeDatabase:
         the default and reports the releases and unreferenced content that
         would be removed without changing the database. Applying the operation
         also deletes only content and schemas no retained release references.
+        Callers must ensure that no database queries overlap this operation,
+        including queries from other processes; this is not enforced by eve-sd.
 
         Args:
             current: Release to make active and the newest retained boundary.

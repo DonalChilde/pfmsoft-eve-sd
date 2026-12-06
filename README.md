@@ -119,6 +119,11 @@ preview unless `--apply` is provided; it removes dataset content and schemas
 only when no retained release references them. Removed snapshots may no longer
 be available from the upstream service.
 
+Do not run database queries while a retention action is in progress. Ensure
+queries from all processes have finished before starting retention, and wait
+for it to finish before starting new queries. This coordination is the caller's
+responsibility; eve-sd does not enforce it.
+
 ### Output and settings
 
 Commands write JSON results to stdout; errors and download progress go to

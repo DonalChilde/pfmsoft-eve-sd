@@ -159,7 +159,9 @@ releases by normalized UTC release date, breaking ties by release ID.
   Always preview by default; applying a purge removes selected release
   associations and manifests and garbage-collects content and schemas only
   when no retained release references them. Historical queries for purged
-  releases fail clearly.
+  releases fail clearly. Callers must ensure no database queries overlap a
+  retention action, including queries from other processes; this is not
+  enforced by eve-sd.
 - Integrity checks can detect accidental local damage, not determine whether
   upstream data was semantically wrong. A rollback cannot fix content shared
   with the target release or recover an older release that was never retained

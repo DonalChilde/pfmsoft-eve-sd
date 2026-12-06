@@ -240,7 +240,7 @@ def rollback(
     ],
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Activate an intact earlier retained release without deleting history.
+    """Activate an earlier retained release without deleting history.
 
     The API verifies the target before changing the current-release pointer.
     """
@@ -268,7 +268,8 @@ def retain(
 
     ``--current`` becomes active and ``--oldest`` through it are retained.
     Without ``--apply``, the command only reports releases and unreferenced
-    data that would be removed.
+    data that would be removed. Do not run database queries during retention,
+    including queries from other processes; this is not enforced by eve-sd.
     """
     with report_errors(), SdeDatabase.open(db) as database:
         result = database.retain_release_range(
