@@ -1,9 +1,0 @@
-1:
-  description: Fitting capabilities of a ship
-  name: Fitting
-2:
-  description: Shield attributes of ships
-  name: Shield
-3:
-  description: Armor attributes of ships
-  name: Armor

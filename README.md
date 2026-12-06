@@ -1,277 +1,240 @@
 # EVE Static Data
 
-`eve-sd` provides a command-line workflow and Python API for working
-with the EVE Online Static Data Export (SDE).
+`eve-sd` is a CLI and Python API for the
+[EVE Online Static Data Export (SDE) HTTP service](https://developers.eveonline.com/docs/services/static-data/).
+It discovers releases, downloads JSONL datasets and their schemas, and stores
+queryable release snapshots in SQLite.
 
-The CLI entrypoint is `eve-sd`.
+The current implementation uses database format 2. Databases created by
+earlier versions, including rewrite-format databases, must be rebuilt from the
+SDE.
+
+## Installation
+
+Python 3.15 or newer is required. Install from the repository with
+[uv](https://docs.astral.sh/uv/):
 
 ```bash
+uv tool install --from git+https://github.com/DonalChilde/pfmsoft-eve-sd.git pfmsoft-eve-sd
 eve-sd --help
 ```
 
-## What This App Does
-
-Core capabilities:
-
-- Fetch SDE metadata and changelogs from the official endpoint.
-- Download SDE archives by build number and variant (`yaml` or `jsonl`).
-- Unpack SDE archives into local directories.
-- Build a local SQLite database from unpacked SDE files.
-- Browse records in the SQLite database from the CLI.
-- Generate schema reports from dataset files or an existing database.
-- Convert SDE files between formats for downstream tooling.
-- Access data programmatically through a typed Python query API.
-
-## Typical Workflow
-
-Most users follow this sequence:
-
-1. Fetch the latest build information.
-2. Download an archive.
-3. Unpack the archive.
-4. Build a SQLite database.
-5. Query data from the CLI or Python.
-
-### 1. Fetch Latest Build Info
+Or run it from a source checkout:
 
 ```bash
-eve-sd fetch latest
+git clone https://github.com/DonalChilde/pfmsoft-eve-sd.git
+cd pfmsoft-eve-sd
+uv sync
+uv run eve-sd --help
 ```
 
-Optional: write output to disk.
+## Get started
+
+Discover the available tenants and releases, then create and sync a database:
 
 ```bash
-eve-sd fetch latest --to ./metadata --file-name latest_sde_info.json
+eve-sd remote tenants
+eve-sd remote releases --tenant tranquility
+eve-sd remote release --release latest
+eve-sd db init --db ./data/sde.db --tenant tranquility
+eve-sd db sync --db ./data/sde.db
+eve-sd db datasets --db ./data/sde.db
+eve-sd db get --db ./data/sde.db --dataset types --key 34
 ```
 
-### 2. Download an SDE Archive
+`tranquility` is the default tenant and `latest` is the default remote release.
+Each database is bound to the tenant chosen at initialization. `db init` creates
+missing parent directories but refuses to replace an existing path; all other
+database commands require an existing database.
 
-Download the latest YAML variant:
+`db sync` fetches the latest manifest and all schemas, but downloads JSONL only
+for dataset versions not already stored. It validates and publishes the release
+atomically, leaving the previous current release intact if the operation fails.
+It reports dataset additions, changes, reuse, and removals, not record-level
+differences. Use `db freshness --db ./data/sde.db` to compare local current
+data versions and membership with remote latest without changing the database.
+Freshness does not compare schemas.
+
+### Download and import separately
+
+For an offline import, download a complete release first:
 
 ```bash
-eve-sd fetch sde --to ./downloads --variant yaml
+eve-sd download --to ./downloads --release latest
+# Substitute the release ID returned in the JSON result.
+eve-sd db import --db ./data/sde.db --from ./downloads/RELEASE_ID
 ```
 
-Download a specific build:
+The download contains every dataset and schema, organized as:
+
+```text
+downloads/RELEASE_ID/
+  RELEASE_ID-manifest.json
+  data/DATASET.jsonl
+  schemas/DATASET.schema.json
+```
+
+The output root and missing parent directories are created as needed. A
+release is staged before publication, and an existing release directory is
+never overwritten. Import reads the complete directory without contacting the
+service and atomically publishes the validated release. A download does not
+identify its tenant, so import cannot verify it: ensure the download uses the
+same tenant as the database. The CLI warns on stderr before importing.
+
+### Query data
 
 ```bash
-eve-sd fetch sde --to ./downloads --variant jsonl --build-number 3419624
+eve-sd db releases --db ./data/sde.db
+eve-sd db release --db ./data/sde.db
+eve-sd db datasets --db ./data/sde.db
+eve-sd db schema --db ./data/sde.db --dataset types
+eve-sd db count --db ./data/sde.db --dataset types
+eve-sd db get --db ./data/sde.db --dataset types --key 34
+eve-sd db records --db ./data/sde.db --dataset types --limit 10 --offset 0
 ```
 
-### 3. Unpack the Archive
+Queries default to the current release. For a retained historical snapshot,
+add `--release RELEASE_ID` to `release`, `datasets`, `schema`, `count`, `get`,
+or `records`. `db get` converts the key to the dataset's declared integer or
+string type and exits with an error if the record is missing. `db records`
+returns ordered `[key, record]` pairs; its default page size is 100.
+
+### Manage release history
+
+Releases remain available locally until removed. Use IDs from `db releases`
+in the following commands:
 
 ```bash
-eve-sd unpack --from ./downloads/eve-online-static-data-3419624-yaml.zip --to ./sde
+eve-sd db rollback --db ./data/sde.db --release OLDER_RELEASE_ID
+eve-sd db retain --db ./data/sde.db --current CURRENT_ID --oldest OLDEST_ID
+# After reviewing the preview, add --apply to make the changes.
+eve-sd db retain --db ./data/sde.db --current CURRENT_ID --oldest OLDEST_ID --apply
 ```
 
-By default, unpack uses a build-number subdirectory, for example
-`./sde/3419624`.
+Rollback verifies an earlier retained release and makes it current without
+deleting history. Retention keeps the inclusive range from `--oldest` through
+`--current`, makes `--current` active, and removes releases outside the range.
+Releases are ordered by UTC release date and then release ID. Retention is a
+preview unless `--apply` is provided; it removes dataset content and schemas
+only when no retained release references them. Removed snapshots may no longer
+be available from the upstream service.
 
-### 4. Create a Database from Unpacked Data
+Do not run database queries while a retention action is in progress. Ensure
+queries from all processes have finished before starting retention, and wait
+for it to finish before starting new queries. This coordination is the caller's
+responsibility; eve-sd does not enforce it.
+
+### Output and settings
+
+Commands write JSON results to stdout; errors and download progress go to
+stderr. `db sync` does not report download progress, so its stdout can be
+redirected directly to a JSON file:
 
 ```bash
-eve-sd db create --from ./sde/3419624 --to ./db --file-name sde_3419624.db
+eve-sd db sync --db ./data/sde.db > sync-report.json
+eve-sd download --to ./downloads --quiet
 ```
 
-Defaults:
+Use `--quiet` or `-q` to suppress download progress. Commands producing JSON
+accept `--indent`: the default is 2 spaces, `--indent 0` produces a single
+line with separator spaces, and a negative value such as `--indent -1`
+produces compact JSON. Run `eve-sd COMMAND --help` for command options.
 
-- If `--file-name` is omitted, a name based on build and variant is generated.
-- If `--serialization-format` is omitted, the app chooses:
-  - `json` for JSONL source data
-  - `pickle` for YAML source data
+The standalone CLI creates an application directory and a `logs` subdirectory.
+Set `PFMSOFT_EVE_SD_APPLICATION_DIRECTORY` in the environment or a `.env` or
+`.env.dev` file in the current directory to change its location. The SDE
+service URL defaults to `https://sde.evetech.net/` and is not configured by
+these settings. Requests identify the application with its configured
+User-Agent.
 
-### 5. Browse the Database in the CLI
+## Python API
 
-List datasets with record counts and key types:
-
-```bash
-eve-sd db browse --from ./db/sde_3419624.db
-```
-
-Browse a dataset page:
-
-```bash
-eve-sd db browse --from ./db/sde_3419624.db --dataset types --page-size 5 --page 1
-```
-
-Fetch specific records:
-
-```bash
-eve-sd db browse --from ./db/sde_3419624.db --dataset types --record-key 34 --record-key 35
-```
-
-## Changelog Commands
-
-Fetch data changelog:
-
-```bash
-eve-sd fetch data-changes --build-number 3419624
-```
-
-Fetch schema changelog:
-
-```bash
-eve-sd fetch schema-changes --build-number 3419624
-```
-
-Both commands can print to stdout or write to disk using `--to` and optional
-`--file-name`.
-
-## Schema Reports
-
-Generate a schema report directly from unpacked files:
-
-```bash
-eve-sd schema report files --from ./sde/3419624 --stdout-format markdown
-```
-
-Generate a schema report from an existing database:
-
-```bash
-eve-sd schema report db --from ./db/sde_3419624.db --stdout-format json
-```
-
-Write report files to a directory:
-
-```bash
-eve-sd schema report files --from ./sde/3419624 --to ./reports --overwrite
-```
-
-## Format Conversion Commands
-
-Convert YAML datasets to JSON:
-
-```bash
-eve-sd export yaml-to-json --from ./sde/3419624 --to ./json
-```
-
-Convert JSONL datasets to JSON with dictionary output keyed by `_key`:
-
-```bash
-eve-sd export jsonl-to-json --from ./sde/3419624 --to ./json
-```
-
-Use list output when needed:
-
-```bash
-eve-sd export jsonl-to-json --from ./sde/3419624 --to ./json --container list
-```
-
-## Programmatic API Usage
-
-Expected pattern: create the SQLite database with the CLI first, then use the
-Python API to query it.
-
-### API Example: create_read_write_connection + DatasetDbQuery
+Use `SdeClient` for remote operations and `SdeDatabase` for local storage.
+Both support context managers. The following creates a new database; use
+`SdeDatabase.open(path)` for an existing one:
 
 ```python
 from pathlib import Path
 
-from eve_static_data.db.helpers import create_read_write_connection
-from eve_static_data.db.query import DatasetDbQuery
+from pfmsoft.eve_sd import SdeClient, SdeDatabase
 
-db_path = Path("./db/sde_3419624.db").resolve()
-
-with create_read_write_connection(str(db_path)) as connection:
-    query = DatasetDbQuery(connection)
-
-    # Inspect metadata and dataset catalog
-    print("SDE metadata:", query.sde_metadata)
-    print("Dataset count:", len(query.dataset_key_types))
-
-    # Query one dataset (adjust name as needed for your DB)
-    dataset_name = "types"
-    record_count = query.dataset_record_count(dataset_name)
-    print(f"{dataset_name} record count:", record_count)
-
-    # Read first 10 records from an integer-keyed dataset
-    for record_key, record in query.get_int_records_page(
-        dataset_name,
-        limit=10,
-        offset=0,
-    ):
-        print(record_key, record)
+with SdeClient() as client:
+    print(client.list_releases())
+    with SdeDatabase.create(Path("./data/sde.db"), tenant=client.tenant) as db:
+        report = db.sync(client)
+        print(report.release_id, report.added, report.changed)
+        print(db.freshness(client))
+        print(db.list_datasets())
+        print(db.get_record("types", 34))  # None if the key is absent
+        print(db.get_paged_records("types", limit=10))
 ```
 
-If you need a mapping instead of an iterator of `(key, record)` tuples:
+To download and import separately, call `client.download_release(Path("./downloads"))`
+and pass the returned path to `db.import_release(...)`. Both download and sync
+accept an optional `progress` callback receiving `DownloadProgress` events.
+The caller must ensure a downloaded release belongs to the database's tenant;
+offline import cannot verify this. If concurrent retention removes data selected
+for reuse during sync, retry the failed sync to download the missing data.
+An injected HTTP client remains caller-owned; eve-sd sets its User-Agent per
+request without changing the injected client's default headers.
+
+`get_records` returns the complete dataset in memory; use `get_paged_records`
+to limit the number of records returned. Both return ordered `(key, record)`
+pairs and accept `published=True` or `published=False` to filter before
+pagination. The default, `published=None`, includes all records. Filtering
+raises `ValueError` if the selected release's dataset schema does not declare
+`published`. Integer record keys and pagination values must fit SQLite's
+signed 64-bit integer range. `get_release`, `list_datasets`, `get_schema`,
+`count`, `get_record`, `get_records`, and `get_paged_records` accept a
+`release=` ID for historical queries. `get_release`
+returns a `ReleaseManifest` whose `raw` field preserves the complete upstream
+manifest. For history operations, `db.rollback(release=...)` preserves retained
+releases, and `db.retain_release_range(current=..., oldest=...)` previews by
+default; pass `dry_run=False` to apply.
+
+### Storage and validation
+
+Release snapshots reference dataset content by dataset and upstream data
+version. The upstream version is authoritative: already-stored content is
+reused without comparing or integrity-checking its records. Schemas are stored
+separately because a data version does not identify a schema. Import and sync
+validate the manifest, required files, schema fields used for indexing, and
+record keys before publishing. They do not perform full JSON Schema validation.
+All records are retained, including unpublished records. Publication filtering
+is available through the Python record-listing methods.
+
+### Embed the CLI
+
+Mount `pfmsoft.eve_sd.cli.app` in another Typer application. The reusable app
+does not configure logging or initialize settings; the host owns those and may
+provide an `EveSDSettings` instance in its context:
 
 ```python
-records = query.as_dict(query.get_int_records_page("types", limit=100, offset=0))
-print(len(records))
+import typer
+
+from pfmsoft.eve_sd.cli import app as eve_sd_app
+from pfmsoft.eve_sd.settings import SETTINGS_KEY, get_settings
+
+app = typer.Typer()
+
+
+@app.callback()
+def configure(ctx: typer.Context) -> None:
+    ctx.ensure_object(dict)[SETTINGS_KEY] = get_settings()
+
+
+app.add_typer(eve_sd_app, name="eve-sd")
 ```
 
-## Common Notes
+## Development
 
-- `DatasetDbQuery` validates dataset existence and key type before querying.
-- Record-key type (`int` or `str`) is tracked per dataset in the DB metadata.
-- Some commands emit rich progress/status messages unless `--quiet` is used.
+Dependencies are managed with `uv`. For example, run
+`uv run pytest tests/pfmsoft/eve_sd/test_client.py` for the HTTP client tests,
+`uv run ruff check src/pfmsoft/eve_sd/client.py` for lint, and
+`uv run ruff format --check src/pfmsoft/eve_sd/client.py` for formatting.
+See [pyproject.toml](pyproject.toml) for the current configuration.
 
-## Installation
+## License and changelog
 
-PyPI deployment is not enabled yet. Install from github with `uv`, or work from a
-local source checkout.
-
-### Install with `uv`
-
-Run the CLI directly from the repository without installing it globally:
-
-```bash
-uvx --from git+https://github.com/DonalChilde/eve-sd@main eve-sd --help
-```
-
-Install the command into your `uv` tool path:
-
-```bash
-uv tool install --from git+https://github.com/DonalChilde/eve-sd@main eve-sd
-eve-sd --help
-```
-
-### Install from Source
-
-```bash
-git clone https://github.com/DonalChilde/eve-sd.git
-cd eve-sd
-uv sync
-source .venv/bin/activate
-eve-sd --help
-```
-
-You can also run the project directly through `uv` without activating the
-virtual environment:
-
-```bash
-uv run eve-sd --help
-```
-
-## Useful Utility Commands
-
-Show version:
-
-```bash
-eve-sd version
-```
-
-Show effective runtime settings:
-
-```bash
-eve-sd settings
-```
-
-Show the in-app documentation:
-
-```bash
-eve-sd docs
-```
-
-## Development Notes
-
-Development dependencies are managed with `uv`. See `pyproject.toml` for the
-current lint and test configuration.
-
-## License
-
-MIT License. See [LICENSE](LICENSE) for details.
-
-## Changelog
-
-See [CHANGELOG.md](CHANGELOG.md) for version history.
+MIT License; see [LICENSE](LICENSE). See [CHANGELOG.md](CHANGELOG.md) for
+version history.

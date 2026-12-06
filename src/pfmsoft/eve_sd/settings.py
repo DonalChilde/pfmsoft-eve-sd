@@ -1,9 +1,10 @@
-"""Application settings for eve-sd.
+"""Defaults and runtime settings for eve-sd.
 
-This module defines two settings models:
-- ``EveSDSettingsPydantic`` for loading values from environment variables
-    and optional ``.env`` files.
-- ``EveSDSettings`` as the runtime dataclass used by the app.
+Endpoint constants are the single source for the live service defaults.
+``ApplicationSettingsPydantic`` loads the application directory from the
+environment or ``.env`` files; endpoint URLs are not environment-overridden.
+``get_settings`` converts that configuration to the runtime dataclass and
+creates the application and logging directories.
 """
 
 from dataclasses import dataclass
@@ -13,57 +14,58 @@ from uuid import NAMESPACE_DNS, uuid5
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typer import get_app_dir
 
-from pfmsoft.eve_sd import (
-    __app_name__,
-    __url__,
-    __version__,
-)
+from pfmsoft.eve_sd import __app_name__, __url__, __version__
 
-# Typical application settings
 USER_AGENT = f"{__app_name__}/{__version__} ({__url__})"
+"""HTTP user-agent identifying the application and its project URL."""
 APP_DOMAIN = f"{__app_name__}"
+"""Application name used as the user configuration domain."""
 APP_NAMESPACE = uuid5(NAMESPACE_DNS, __app_name__)
+"""Stable UUID namespace derived from the application name."""
 ENV_PREFIX = __app_name__.replace(".", "_").replace("-", "_").upper() + "_"
+"""Environment-variable prefix used by :class:`ApplicationSettingsPydantic`."""
 SETTINGS_KEY = ENV_PREFIX + "SETTINGS"
+"""Context key under which embedding Typer apps provide runtime settings."""
 
-# Application settings for eve-sd.
-SDE_URL_TEMPLATE: str = "https://developers.eveonline.com/static-data/tranquility/eve-online-static-data-${build_number}-${variant}.zip"
-DATA_CHANGES_URL_TEMPLATE: str = "https://developers.eveonline.com/static-data/tranquility/changes/${build_number}.jsonl"
-SCHEMA_CHANGELOG_URL: str = (
-    "https://developers.eveonline.com/static-data/tranquility/schema-changelog.yaml"
-)
-LATEST_INFO_URL: str = (
-    "https://developers.eveonline.com/static-data/tranquility/latest.jsonl"
-)
-DATA_FILENAME_TEMPLATE: str = "eve-online-static-data-${build_number}-${variant}.zip"
+SERVICE_ROOT_URL: str = "https://sde.evetech.net/"
+"""Service root endpoint that lists available tenants."""
+DEFAULT_TENANT: str = "tranquility"
+"""The default tenant used by SdeClient."""
+RELEASE_URL: str = f"{SERVICE_ROOT_URL}{DEFAULT_TENANT}/"
+"""Release-list endpoint for the default tenant."""
+LATEST = "latest"
+"""Selector that resolves to the service's current release manifest."""
+LATEST_RELEASE_URL: str = f"{RELEASE_URL}{LATEST}/"
+"""Latest-manifest endpoint for the default tenant."""
 
 
 @dataclass(slots=True)
 class EveSDSettings:
-    """Runtime settings consumed by eve-sd components."""
+    """Resolved runtime settings consumed by eve-sd components.
+
+    The application and logging directories are initialized by
+    :func:`get_settings`. Service endpoint fields are populated from this
+    module's constants so clients and commands share one set of defaults.
+    """
 
     application_directory: Path
     """The directory where the application stores its data and logs."""
     logging_directory: Path
     """The directory where the application stores its log files."""
-    sde_latest_info_url: str = LATEST_INFO_URL
-    """The URL to fetch the latest SDE build information."""
-    sde_download_url_template: str = SDE_URL_TEMPLATE
-    """The template for constructing the SDE download URL."""
-    sde_data_changes_url_template: str = DATA_CHANGES_URL_TEMPLATE
-    """The template for constructing the SDE data changes URL."""
-    sde_schema_changelog_url: str = SCHEMA_CHANGELOG_URL
-    """The URL to fetch the SDE schema changelog."""
-    sde_data_filename_template: str = DATA_FILENAME_TEMPLATE
-    """The template for naming downloaded SDE data files."""
+    sde_latest_release_manifest_url: str = LATEST_RELEASE_URL
+    """The URL to fetch the latest SDE release manifest."""
+    sde_service_root_url: str = SERVICE_ROOT_URL
+    """The root URL for the SDE service."""
+    sde_release_url: str = RELEASE_URL
+    """The release URL for the default tenant."""
 
 
 class ApplicationSettingsPydantic(BaseSettings):
-    """Settings for the application loaded from environment variables and optional `.env` files.
+    """Load the user data directory from environment and optional dotenv files.
 
-    Values are read from environment variables prefixed with the application name,
-    altered to uppercase and with non-alphanumeric characters replaced by underscores.
-    Values are also read from `.env` or `.env.dev` when present.
+    The only configurable field is ``application_directory``. Its environment
+    name uses ``ENV_PREFIX``; values may also come from ``.env`` or ``.env.dev``
+    in the current working directory. Endpoint URLs remain code defaults.
     """
 
     model_config = SettingsConfigDict(
@@ -78,17 +80,18 @@ class ApplicationSettingsPydantic(BaseSettings):
 def get_settings(
     application_directory: Path | None = None,
 ) -> EveSDSettings:
-    """Build runtime settings from a Pydantic settings model or application directory.
+    """Resolve runtime settings and create their application directories.
 
     Args:
-        application_directory (Path | None): Optional application directory path.
-            If not provided, the default application directory is used.
+        application_directory: Optional application directory. If omitted,
+            load it from ``ApplicationSettingsPydantic``.
 
     Returns:
         Runtime settings dataclass used by the application.
 
     Raises:
-        ValueError: If the provided application directory exists but is not a directory.
+        ValueError: If the application directory exists but is not a directory.
+        OSError: If the application or logging directory cannot be created.
     """
     if application_directory is None:
         # If the application directory is not provided, use the value from the Pydantic
@@ -104,18 +107,17 @@ def get_settings(
 
 
 def _initialize_settings(application_directory: Path) -> EveSDSettings:
-    """Build default runtime settings.
+    """Build runtime settings and ensure the data and log directories exist.
 
-    Also ensures that the application directories exist.
+    Endpoint URLs come from this module's constants; callers should not
+    duplicate their defaults in CLI or client code.
     """
     settings = EveSDSettings(
         application_directory=application_directory,
         logging_directory=application_directory / "logs",
-        sde_latest_info_url=LATEST_INFO_URL,
-        sde_download_url_template=SDE_URL_TEMPLATE,
-        sde_data_changes_url_template=DATA_CHANGES_URL_TEMPLATE,
-        sde_schema_changelog_url=SCHEMA_CHANGELOG_URL,
-        sde_data_filename_template=DATA_FILENAME_TEMPLATE,
+        sde_service_root_url=SERVICE_ROOT_URL,
+        sde_release_url=RELEASE_URL,
+        sde_latest_release_manifest_url=LATEST_RELEASE_URL,
     )
     # Ensure that the application directories exist.
     settings.application_directory.mkdir(parents=True, exist_ok=True)

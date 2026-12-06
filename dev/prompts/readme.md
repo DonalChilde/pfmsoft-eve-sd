@@ -1,0 +1,1 @@
+This directory contains prompts and working plans for this project.. Only the plan currently being worked on should be considered to be an accurate reflection of the current state of work. Old plans and prompts may linger in this folder, and may have some reference use, but are not guaranteed to be current.

@@ -1,146 +1,106 @@
-"""Tests for eve_sd.cli.main_typer."""
+"""Tests for shared CLI initialization."""
 
-from dataclasses import dataclass
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
-from pfmsoft.eve_sd import __app_name__, __url__, __version__
 from pfmsoft.eve_sd.cli import main_typer
-from pfmsoft.eve_sd.settings import SETTINGS_KEY
-
-runner = CliRunner()
-
-
-@dataclass(slots=True)
-class DummySettings:
-    """Minimal settings object for CLI callback tests."""
-
-    logging_directory: str
+from pfmsoft.eve_sd.cli.main_typer import app
+from pfmsoft.eve_sd.settings import SETTINGS_KEY, EveSDSettings
 
 
-class TestMainTyperApp:
-    """Tests for the top-level Typer application."""
+def test_root_callback_initializes_settings_and_logging_for_subcommands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The root context exposes the initialized settings to nested commands."""
+    settings = EveSDSettings(
+        application_directory=tmp_path,
+        logging_directory=tmp_path / "logs",
+    )
+    load = Mock(return_value=settings)
+    setup = Mock()
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.main_typer.get_settings", load)
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.main_typer.setup_logging", setup)
 
-    def test_default_options_populates_context_and_logs_startup(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        tmp_path: Path,
-    ) -> None:
-        """Default options stores settings in context and configures logging."""
-        settings = DummySettings(logging_directory=str(tmp_path / "logs"))
-        configured_log_dirs: list[Path] = []
-        logger_info = Mock()
-        ctx = SimpleNamespace(obj=None)
+    probe = typer.Typer(callback=main_typer.default_options)
+    nested = typer.Typer()
 
-        def fake_get_settings() -> DummySettings:
-            """Return deterministic settings for the CLI callback."""
-            return settings
+    @nested.command()
+    def check(ctx: typer.Context) -> None:
+        assert ctx.find_root().obj[SETTINGS_KEY] is settings
+        typer.echo("ok")
 
-        def fake_setup_logging(*, log_dir: Path) -> None:
-            """Capture the configured log directory."""
-            configured_log_dirs.append(log_dir)
+    probe.add_typer(nested, name="nested")
+    result = CliRunner().invoke(probe, ["nested", "check"])
 
-        monkeypatch.setattr(main_typer, "get_settings", fake_get_settings)
-        monkeypatch.setattr(main_typer, "setup_logging", fake_setup_logging)
-        monkeypatch.setattr(main_typer.logger, "info", logger_info)
+    assert result.exit_code == 0, result.output
+    assert result.stdout.strip() == "ok"
+    load.assert_called_once_with()
+    setup.assert_called_once_with(log_dir=settings.logging_directory)
 
-        main_typer.default_options(ctx)
 
-        assert ctx.obj == {SETTINGS_KEY: settings}
-        assert configured_log_dirs == [Path(settings.logging_directory)]
-        logger_info.assert_called_once_with(f"Starting {__app_name__} v{__version__}")
+def test_initialization_failure_is_reported_on_stderr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Settings failures stop execution and produce a diagnostic."""
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.main_typer.get_settings",
+        Mock(side_effect=OSError("cannot initialize settings")),
+    )
 
-    def test_help_lists_primary_commands(self) -> None:
-        """Top-level help shows the primary command groups and commands."""
-        result = runner.invoke(main_typer.app, ["--help"])
+    result = CliRunner().invoke(app, ["remote", "tenants"])
 
-        assert result.exit_code == 0
-        assert "Work with EVE Online static data" in result.stdout
-        assert "fetch" in result.stdout
-        assert "db" in result.stdout
-        assert "export" in result.stdout
-        assert "schema" in result.stdout
-        assert "dev" in result.stdout
-        assert "version" in result.stdout
-        assert "settings" in result.stdout
+    assert result.exit_code != 0
+    assert result.stdout == ""
+    assert "cannot initialize settings" in result.stderr
 
-    def test_version_command_prints_version_and_project_url(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        tmp_path: Path,
-    ) -> None:
-        """Version prints the application version and project URL."""
-        settings = DummySettings(logging_directory=str(tmp_path / "logs"))
 
-        def fake_get_settings() -> DummySettings:
-            """Return deterministic settings for the CLI callback."""
-            return settings
+def test_embedded_app_uses_host_context_without_initialization(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reusable app inherits host settings without configuring logging."""
+    from pfmsoft.eve_sd.cli import app as reusable_app
 
-        def fake_setup_logging(*, log_dir: Path) -> None:
-            """Avoid real logging setup during CLI tests."""
-            del log_dir
+    settings = EveSDSettings(tmp_path, tmp_path / "logs")
+    host_context = {SETTINGS_KEY: settings, "host": "preserved"}
+    load = Mock(side_effect=AssertionError("embedded app loaded settings"))
+    setup = Mock(side_effect=AssertionError("embedded app configured logging"))
+    monkeypatch.setattr(main_typer, "get_settings", load)
+    monkeypatch.setattr(main_typer, "setup_logging", setup)
+    monkeypatch.setattr(
+        reusable_app, "registered_commands", list(reusable_app.registered_commands)
+    )
 
-        monkeypatch.setattr(main_typer, "get_settings", fake_get_settings)
-        monkeypatch.setattr(main_typer, "setup_logging", fake_setup_logging)
+    @reusable_app.command(name="context-probe")
+    def context_probe(ctx: typer.Context) -> None:
+        assert ctx.obj is host_context
+        assert ctx.obj[SETTINGS_KEY] is settings
+        typer.echo(ctx.obj["host"])
 
-        result = runner.invoke(main_typer.app, ["version"])
+    host = typer.Typer()
 
-        assert result.exit_code == 0
-        assert f"{__app_name__} v{__version__}" in result.stdout
-        assert f"Project URL: {__url__}" in result.stdout
+    @host.callback()
+    def initialize_host(ctx: typer.Context) -> None:
+        ctx.obj = host_context
 
-    def test_docs_command_prints_bundled_documentation(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        tmp_path: Path,
-    ) -> None:
-        """Docs prints the bundled documentation to stdout."""
-        settings = DummySettings(logging_directory=str(tmp_path / "logs"))
+    host.add_typer(reusable_app, name="eve-sd")
+    result = CliRunner().invoke(host, ["eve-sd", "context-probe"])
 
-        def fake_get_settings() -> DummySettings:
-            """Return deterministic settings for the CLI callback."""
-            return settings
+    assert result.exit_code == 0, result.output
+    assert result.stdout.strip() == "preserved"
 
-        def fake_setup_logging(*, log_dir: Path) -> None:
-            """Avoid real logging setup during CLI tests."""
-            del log_dir
+    client = MagicMock()
+    client.__enter__.return_value = client
+    client.list_tenants.return_value = []
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.remote.SdeClient", Mock(return_value=client)
+    )
+    result = CliRunner().invoke(host, ["eve-sd", "remote", "tenants"])
 
-        monkeypatch.setattr(main_typer, "get_settings", fake_get_settings)
-        monkeypatch.setattr(main_typer, "setup_logging", fake_setup_logging)
-
-        result = runner.invoke(main_typer.app, ["docs"])
-
-        assert result.exit_code == 0
-        assert "EVE SD Documentation" in result.stdout
-        assert "The CLI entrypoint command is:" in result.stdout
-
-    def test_settings_command_initializes_shared_context(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        tmp_path: Path,
-    ) -> None:
-        """Settings succeeds only when the callback seeds shared context."""
-        settings = DummySettings(logging_directory=str(tmp_path / "logs"))
-        configured_log_dirs: list[Path] = []
-
-        def fake_get_settings() -> DummySettings:
-            """Return deterministic settings for the CLI callback."""
-            return settings
-
-        def fake_setup_logging(*, log_dir: Path) -> None:
-            """Capture the configured log directory."""
-            configured_log_dirs.append(log_dir)
-
-        monkeypatch.setattr(main_typer, "get_settings", fake_get_settings)
-        monkeypatch.setattr(main_typer, "setup_logging", fake_setup_logging)
-
-        result = runner.invoke(main_typer.app, ["settings"])
-
-        assert result.exit_code == 0
-        assert configured_log_dirs == [Path(settings.logging_directory)]
-        assert "DummySettings" in result.stdout
-        assert "User Agent:" in result.stdout
+    assert result.exit_code == 0, result.output
+    assert result.stdout.strip() == "[]"
+    load.assert_not_called()
+    setup.assert_not_called()

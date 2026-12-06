@@ -1,0 +1,8 @@
+{
+  "tenants": [
+    {
+      "name": "tranquility",
+      "tenantUrl": "https://sde.evetech.net/tranquility/"
+    }
+  ]
+}
