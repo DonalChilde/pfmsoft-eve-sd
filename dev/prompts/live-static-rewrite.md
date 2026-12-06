@@ -39,7 +39,8 @@ Inspecting and retrieving the official JSON schemas remains in scope.
 - Every table has a schema with `x-sde-key`. The local 20261202 example has
   104 schemas: 98 integer-keyed and six string-keyed. This is an observation,
   not a guarantee about future releases. The `published` property appears in
-  six of those schemas and may be optional in individual records.
+  six of those schemas. Whether eve-sd indexes publication state is determined
+  by the schema's `published` declaration.
 - `_changes`, `_schemaChangelog`, and `_sde` are ordinary manifest tables for
   download, storage, and queries; do not silently omit them.
 
@@ -57,9 +58,11 @@ Inspecting and retrieving the official JSON schemas remains in scope.
      schemas/<dataset>.schema.json
    ```
 
-   Stage in a sibling temporary directory and publish only on success. Refuse
-   an existing destination; report failures rather than leaving a successful-
-   looking partial release. Follow manifest URLs, handle redirects and HTTP
+   Treat the output path as a root directory and write the release to
+   `<output>/<release>`. Stage in a sibling temporary directory and publish
+   only on success. Refuse an existing release destination; the output root may
+   already exist. Report failures rather than leaving a successful-looking
+   partial release. Follow manifest URLs, handle redirects and HTTP
    decompression, bound concurrency and retries, and report progress without
    mixing it with machine-readable stdout.
 3. Allow both importing a complete downloaded directory and syncing directly
@@ -70,13 +73,22 @@ Inspecting and retrieving the official JSON schemas remains in scope.
 4. Stream JSONL records; validate that the schema declares an `x-sde-key` and
    that each record has a valid, unique integer or string key of the declared
    type. Reject booleans as integer keys and reject keys outside SQLite's
-   signed 64-bit integer range. Treat unsupported key types, malformed JSON,
-   missing files, duplicate keys, and invalid publication values as errors.
-   Store each complete record as msgspec-encoded JSON bytes.
-5. Publication is a nullable indexed column populated at import: `true` and
-   `false` represent explicit boolean values, and `NULL` means the field is
-   absent. This preserves the information for future filtering; the initial
-   API and CLI queries return all records without a publication filter.
+   signed 64-bit integer range. If the schema declares a `published` property,
+   require each record to contain a boolean value and index it as `true` or
+   `false`; missing or non-boolean values are errors. If the schema does not
+   declare `published`, store `NULL` in the publication index for every record.
+   Treat unsupported key types, malformed JSON, missing files, and duplicate
+   keys as errors. Store each complete record as msgspec-encoded JSON bytes.
+   Preserve schemas for retrieval and display, but do not validate complete
+   records against their JSON Schemas or guarantee general schema compliance.
+   Assume incoming data matches its schema; validate only the schema and data
+   portions eve-sd relies on, such as key extraction and publication state,
+   and report meaningful errors when those portions are invalid.
+5. Publication is a nullable indexed column populated at import according to
+   the schema: `true` and `false` represent boolean values when the schema
+   declares `published`, and `NULL` means the schema does not declare it. This
+   preserves the information for future filtering; the initial API and CLI
+   queries return all records without a publication filter.
 6. Publish an imported or synchronized release atomically, only after all of
    its tables and schemas are available and validated. On network, parse,
    integrity, or database failure, the previous current release remains
@@ -92,7 +104,9 @@ The logical model is:
   original release metadata/manifest. Release IDs are unique within a tenant.
 - **Dataset content**: dataset name, upstream data version, key metadata, and
   its records. Identical `(tenant, dataset, data version)` content is reused
-  across releases; do not duplicate records for unchanged data.
+  across releases; do not duplicate records for unchanged data. If a
+  `(dataset, data version)` is encountered with different content, fail
+  explicitly as an upstream inconsistency; never replace the stored content.
 - **Schema**: the full JSON schema, identified by content independently of the
   dataset data version. A release/dataset association references both the
   data content and the schema applicable to that release.
@@ -106,9 +120,12 @@ The logical model is:
 Each release/dataset association makes release ID, date, build number, dataset
 name, data version, and schema available for every record without copying the
 release metadata into every record. If the schema changes while the data
-version does not, store the new schema association. If the key declaration or
-type changes, revalidate and reindex the reused content against the new schema
-or fail explicitly; never reuse an incompatible index.
+version does not, store the new schema association only if the schema remains
+compatible with the indexes for the reused content. Changes to the key
+declaration or type, or to whether/how `published` is indexed, are incompatible
+and must fail explicitly; never reuse or mutate an incompatible index. A
+rejected update leaves the current snapshot unchanged and clearly advises
+reinitializing the database from a complete download of the target release.
 
 The current release is the active, successfully imported snapshot, not an
 independently selected latest version of each dataset. A successful import or
@@ -247,15 +264,19 @@ CREATE INDEX release_datasets_schema ON release_datasets (schema_hash);
 - Store each full record as msgspec-encoded JSON bytes. The two record tables'
   composite foreign keys enforce agreement with the content's key type; their
   primary keys enforce unique keys within a dataset version. `published` is
-  `1`, `0`, or `NULL` for true, false, or absent respectively.
+  `1` or `0` for true or false when the schema declares `published`, and
+  `NULL` when it does not.
 - `release_datasets` maps every manifest table to its content and its
-  release-specific schema. The application validates that the schema's
-  `x-sde-key` and key type agree with `dataset_content`, and that its table
+  release-specific schema. The application validates only schema details it
+  relies on, including that the schema's `x-sde-key` and key type agree with
+  `dataset_content` and whether/how `published` is indexed; it does not
+  validate complete records against the JSON Schema. It also checks that table
   membership and record counts match the imported snapshot.
-- With this schema, a changed key field or type for an existing dataset/data
-  version is rejected explicitly. Supporting multiple key indexes for the
-  same content would require a separate design; do not overwrite the old
-  index and invalidate historical releases.
+- With this schema, a changed key field or type, or a changed `published`
+  declaration, for an existing dataset/data version is rejected explicitly.
+  Supporting multiple index interpretations for the same content would require
+  a separate design; do not overwrite the old index and invalidate historical
+  releases.
 - Complete staging and validation before the transaction that inserts the
   release and its membership and switches `current_release_id`. Perform
   rollback validation and pointer update in a consistent transaction; serialize
@@ -323,8 +344,12 @@ Contract details:
   added, changed, reused, and removed dataset names. Re-importing an identical
   release is a no-op. Syncing an already retained remote latest switches
   current to it when necessary; otherwise it is a no-op. Conflicting metadata
-  for an existing release is an error. A manifest is the authority for removed
-  datasets.
+  for an existing release or different content for an existing dataset/data
+  version is an error. An incompatible schema change for reused content is
+  also an error. Report the dataset, affected release/data version, and reason
+  in the exception and logs; the CLI diagnostic must recommend reinitializing
+  the database from a complete download of the target release. A manifest is
+  the authority for removed datasets.
 - `freshness()` compares the local current manifest to a freshly fetched
   remote manifest without importing data. Report local/remote release IDs and
   builds and per-dataset `added`, `removed`, `changed`, or `unchanged` based
@@ -352,7 +377,7 @@ existing database rather than implicitly creating one.
 | `eve-sd remote tenants` | List available tenants. |
 | `eve-sd remote releases --tenant tranquility` | List available remote releases. |
 | `eve-sd remote release --tenant tranquility --release latest` | Show the complete selected manifest. |
-| `eve-sd download --to ./sde --tenant tranquility --release latest` | Download a complete release and schemas to the layout above. |
+| `eve-sd download --to ./sde --tenant tranquility --release latest` | Download a complete release and schemas under the output root; refuse if `./sde/<release>` already exists. |
 | `eve-sd db init --db ./sde.db --tenant tranquility` | Create an empty database; refuse an existing path. |
 | `eve-sd db import --db ./sde.db --from ./sde/<release>` | Import a complete local release. |
 | `eve-sd db sync --db ./sde.db` | Incrementally synchronize the latest release for the database tenant. |
@@ -386,8 +411,14 @@ stdout so callers can redirect them to files.
    README, in-app documentation, dependencies, and migration/rebuild guidance.
    Preserve only functionality consistent with the new scope.
 5. Use mocked HTTP and small fixtures to cover: same-build distinct releases;
-   unchanged versus changed data; schema-only changes; added and removed
-   datasets; string/integer keys; missing/false/true publication values;
+   unchanged versus changed data; reject different content for the same
+   dataset/version; compatible schema-only changes and rejected incompatible
+   key or `published` changes for reused content; added and removed datasets;
+   string/integer keys; schema-absent publication indexing to NULL,
+   true/false indexing when declared, and errors for missing or non-boolean
+   values when declared;
+   invalid schema or record values for key extraction and publication state,
+   without requiring general JSON Schema compliance;
    default and historical queries; local import versus sync; failed and
    interrupted updates; malformed or incomplete input; idempotency; tenant
    mismatch; concurrent writers; rollback to a retained release, including
