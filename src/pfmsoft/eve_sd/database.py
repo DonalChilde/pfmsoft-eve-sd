@@ -11,6 +11,7 @@ from pfmsoft.eve_sd.errors import (
     DatabaseFormatError,
     TenantMismatchError,
 )
+from pfmsoft.eve_sd.models import ImportSummary
 
 DATABASE_VERSION = 1
 
@@ -146,6 +147,30 @@ class SdeDatabase:
     def close(self) -> None:
         """Close the database connection."""
         self.connection.close()
+
+    def import_release(self, directory: Path) -> ImportSummary:
+        """Validate and atomically import a complete downloaded release.
+
+        Args:
+            directory: Directory containing the release manifest, JSONL files,
+                and record schemas.
+
+        Returns:
+            Release ID and dataset changes relative to the previous current
+            snapshot.
+
+        Raises:
+            ReleaseImportError: If the release is incomplete, invalid, or older
+                than the active snapshot.
+            UpstreamInconsistencyError: If a dataset version conflicts with
+                content already stored in the database.
+            IncompatibleSchemaError: If a schema change conflicts with indexes
+                for reused dataset content.
+            DatabaseError: If publishing the validated release fails.
+        """
+        from pfmsoft.eve_sd.importer import import_release
+
+        return import_release(self, directory)
 
     def __enter__(self) -> Self:
         """Return this open database as a context manager."""

@@ -13,6 +13,26 @@ class SchemaError(SdeError):
     """A record schema does not declare supported index metadata."""
 
 
+class RemoteError(SdeError):
+    """A remote service response is invalid or could not be retrieved."""
+
+
+class DownloadError(RemoteError):
+    """A release asset could not be downloaded."""
+
+
+class ReleaseImportError(SdeError):
+    """A downloaded release is incomplete or invalid for import."""
+
+
+class UpstreamInconsistencyError(ReleaseImportError):
+    """A dataset version conflicts with content already stored locally."""
+
+
+class IncompatibleSchemaError(ReleaseImportError):
+    """A schema change conflicts with indexes for reused dataset content."""
+
+
 class DatabaseError(SdeError):
     """A database operation failed."""
 

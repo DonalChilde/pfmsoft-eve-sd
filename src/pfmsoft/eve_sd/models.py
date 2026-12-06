@@ -5,6 +5,44 @@ from datetime import datetime
 from typing import Literal
 
 KeyType = Literal["integer", "string"]
+DownloadAssetType = Literal["jsonl", "schema"]
+
+
+@dataclass(frozen=True, slots=True)
+class TenantSummary:
+    """A remote SDE tenant and its service URL."""
+
+    name: str
+    tenant_url: str
+
+
+@dataclass(frozen=True, slots=True)
+class RemoteReleaseSummary:
+    """A release available from the remote SDE service."""
+
+    release_id: str
+    release_url: str
+
+
+@dataclass(frozen=True, slots=True)
+class DownloadProgress:
+    """Completion details for one downloaded release asset."""
+
+    dataset: str
+    asset_type: DownloadAssetType
+    completed: int
+    total: int
+
+
+@dataclass(frozen=True, slots=True)
+class ImportSummary:
+    """Dataset changes made when importing a release snapshot."""
+
+    release_id: str
+    added: tuple[str, ...]
+    changed: tuple[str, ...]
+    reused: tuple[str, ...]
+    removed: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)

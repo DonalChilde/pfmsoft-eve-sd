@@ -13,11 +13,7 @@ from uuid import NAMESPACE_DNS, uuid5
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typer import get_app_dir
 
-from pfmsoft.eve_sd.old import (
-    __app_name__,
-    __url__,
-    __version__,
-)
+from pfmsoft.eve_sd import __app_name__, __url__, __version__
 
 # Typical application settings
 USER_AGENT = f"{__app_name__}/{__version__} ({__url__})"
@@ -29,10 +25,12 @@ SETTINGS_KEY = ENV_PREFIX + "SETTINGS"
 # Application settings for eve-sd.
 SERVICE_ROOT_URL: str = "https://sde.evetech.net/"
 """Lists tenants, with the tenant url."""
-TRANQUILITY_URL: str = "https://sde.evetech.net/tranquility/"
-"""Lists releases for the Tranquility tenant."""
-LATEST_RELEASE_URL: str = "https://sde.evetech.net/tranquility/latest/"
-"""Provides the latest manifest for the Tranquility tenant."""
+DEFAULT_TENANT: str = "tranquility"
+"""The default tenant used by SdeClient."""
+DEFAULT_URL: str = f"{SERVICE_ROOT_URL}{DEFAULT_TENANT}/"
+"""Lists releases for the default tenant."""
+LATEST_RELEASE_URL: str = f"{DEFAULT_URL}latest/"
+"""Provides the latest manifest for the default tenant."""
 
 
 @dataclass(slots=True)
@@ -47,8 +45,8 @@ class EveSDSettings:
     """The URL to fetch the latest SDE release manifest."""
     sde_service_root_url: str = SERVICE_ROOT_URL
     """The root URL for the SDE service."""
-    sde_tranquility_url: str = TRANQUILITY_URL
-    """The URL for the Tranquility tenant."""
+    sde_default_url: str = DEFAULT_URL
+    """The URL for the default tenant."""
 
 
 class ApplicationSettingsPydantic(BaseSettings):
@@ -105,7 +103,7 @@ def _initialize_settings(application_directory: Path) -> EveSDSettings:
         application_directory=application_directory,
         logging_directory=application_directory / "logs",
         sde_service_root_url=SERVICE_ROOT_URL,
-        sde_tranquility_url=TRANQUILITY_URL,
+        sde_default_url=DEFAULT_URL,
         sde_latest_release_manifest_url=LATEST_RELEASE_URL,
     )
     # Ensure that the application directories exist.
