@@ -29,6 +29,7 @@ def test_parse_release_manifest_example() -> None:
     assert manifest.tables["_changes"].version
     assert manifest.tables["types"].jsonl_url.endswith("/types.jsonl")
     assert manifest.tables["types"].schema_url.endswith("/types.schema.json")
+    assert manifest.raw == json.loads(EXAMPLE_MANIFEST.read_bytes())
 
 
 @pytest.mark.parametrize(
@@ -44,6 +45,60 @@ def test_parse_release_manifest_rejects_invalid_input(payload: bytes) -> None:
     """Invalid or incomplete release manifests raise a domain error."""
     with pytest.raises(ManifestError):
         parse_release_manifest(payload)
+
+
+def _manifest(**changes: object) -> dict[str, object]:
+    """Return a valid one-dataset manifest with top-level changes applied."""
+    manifest: dict[str, object] = {
+        "release": "r1",
+        "buildNumber": 1,
+        "releaseDate": "2026-12-01T11:07:01Z",
+        "tables": {
+            "types": {
+                "version": "v1",
+                "jsonl": {"url": "https://x/t.jsonl", "recordSchemaUrl": "https://x/s"},
+            }
+        },
+    }
+    return manifest | changes
+
+
+@pytest.mark.parametrize(
+    ("manifest", "location"),
+    [
+        (_manifest(buildNumber=True), "$.buildNumber"),
+        (_manifest(buildNumber=-1), "$.buildNumber"),
+        (_manifest(releaseDate="2026-12-01T11:07:01"), "$.releaseDate"),
+        (_manifest(release=""), "$.release"),
+        (_manifest(tables={"types": {"version": "", "jsonl": {}}}), "$.tables[...]"),
+        (_manifest(tables={"types": {"version": "v1"}}), "$.tables[...]"),
+        (
+            _manifest(tables={"types": {"version": "v1", "jsonl": {"url": "u"}}}),
+            "$.tables[...].jsonl",
+        ),
+    ],
+)
+def test_parse_release_manifest_reports_invalid_field_location(
+    manifest: dict[str, object], location: str
+) -> None:
+    """Manifest validation errors identify the invalid JSON location."""
+    with pytest.raises(ManifestError) as error:
+        parse_release_manifest(json.dumps(manifest))
+
+    assert location in str(error.value)
+
+
+def test_parse_release_manifest_accepts_mapping_and_ignores_unknown_fields() -> None:
+    """Decoded manifests parse and unknown upstream fields are preserved in raw."""
+    manifest = _manifest(extra={"kept": True})
+    tables = manifest["tables"]
+    assert isinstance(tables, dict)
+    tables["types"]["yaml"] = {"url": "https://x/t.yaml"}
+
+    parsed = parse_release_manifest(manifest)
+
+    assert parsed.tables["types"].version == "v1"
+    assert parsed.raw == manifest
 
 
 def test_parse_record_schema_extracts_integer_key_and_published() -> None:

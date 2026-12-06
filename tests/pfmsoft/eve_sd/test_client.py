@@ -10,7 +10,7 @@ import pytest
 from httpx2 import Client, MockTransport, Request, Response
 
 from pfmsoft.eve_sd import SdeClient, SdeDatabase
-from pfmsoft.eve_sd.errors import DownloadError
+from pfmsoft.eve_sd.errors import DownloadError, RemoteError
 from pfmsoft.eve_sd.settings import DEFAULT_TENANT, RELEASE_URL, SERVICE_ROOT_URL
 
 MANIFEST = {
@@ -363,3 +363,40 @@ def test_downloaded_release_can_be_imported(tmp_path: Path) -> None:
         assert database.connection.execute(
             "SELECT record_key FROM records_int"
         ).fetchall() == [(1,)]
+
+
+@pytest.mark.parametrize(
+    ("path", "payload", "message"),
+    [
+        ("/", {"tenants": [{"name": "t"}]}, "$.tenants[0]"),
+        (
+            "/",
+            {"tenants": [{"name": "", "tenantUrl": "https://x/"}]},
+            "$.tenants[0].name",
+        ),
+        ("/", [], "tenant list"),
+        ("/", {"tenants": [{"name": "t", "tenantUrl": "ftp://x/"}]}, "tenant URL"),
+        (
+            f"/{DEFAULT_TENANT}/",
+            {"releases": [{"release": 1, "releaseUrl": "https://x/"}]},
+            "$.releases[0].release",
+        ),
+        (f"/{DEFAULT_TENANT}/", {}, "releases"),
+    ],
+)
+def test_invalid_listing_responses_raise_remote_error(
+    path: str, payload: object, message: str
+) -> None:
+    """Malformed tenant and release listings identify the invalid location."""
+
+    def handler(request: Request) -> Response:
+        return Response(200, json=payload)
+
+    with _client(handler) as sde:
+        with pytest.raises(RemoteError) as error:
+            if path == "/":
+                sde.list_tenants()
+            else:
+                sde.list_releases()
+
+    assert message in str(error.value)

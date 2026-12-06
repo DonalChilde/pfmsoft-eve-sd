@@ -356,3 +356,32 @@ def test_rollback_rejects_corrupt_target_without_changing_current(
         with pytest.raises(ReleaseIntegrityError, match="integrity"):
             database.rollback(release="20261201T110701Z")
         assert database.get_release().release_id == "20261202T110648Z"
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [(b"{bad", "is invalid JSON"), (b"[1]", "is not an object")],
+)
+def test_corrupt_stored_record_raises_integrity_error(
+    tmp_path: Path, content: bytes, message: str
+) -> None:
+    """Stored record bytes must decode as JSON objects."""
+    release = _write_release(
+        tmp_path,
+        release_id="20261201T110701Z",
+        release_date="2026-12-01T11:07:01Z",
+        tables=_release_tables(
+            types_version="types-v1",
+            types_records=[{"id": 1, "published": True, "name": "one"}],
+        ),
+    )
+
+    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.import_release(release)
+        database.connection.execute(
+            "UPDATE records_int SET record_json = ?", (content,)
+        )
+        database.connection.commit()
+
+        with pytest.raises(ReleaseIntegrityError, match=message):
+            database.get_record("types", 1)

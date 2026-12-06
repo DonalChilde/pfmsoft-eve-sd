@@ -6,7 +6,14 @@ from typing import Annotated
 import typer
 
 from pfmsoft.eve_sd import SdeClient, SdeDatabase
-from pfmsoft.eve_sd.cli.output import report_errors, show_download_progress, write_json
+from pfmsoft.eve_sd.cli.output import (
+    DEFAULT_INDENT,
+    IndentOption,
+    report_errors,
+    show_download_progress,
+    write_json,
+)
+from pfmsoft.eve_sd.errors import InvalidRecordKeyError
 from pfmsoft.eve_sd.settings import DEFAULT_TENANT
 
 app = typer.Typer(no_args_is_help=True, help="Manage a local SDE database.")
@@ -14,6 +21,11 @@ app = typer.Typer(no_args_is_help=True, help="Manage a local SDE database.")
 DatabaseOption = Annotated[
     Path, typer.Option("--db", help="Path to the SDE database.", dir_okay=False)
 ]
+ReleaseOption = Annotated[
+    str | None,
+    typer.Option("--release", help="Retained release ID; defaults to current."),
+]
+DatasetOption = Annotated[str, typer.Option("--dataset", help="Dataset name.")]
 
 
 @app.command()
@@ -22,10 +34,13 @@ def init(
     tenant: Annotated[
         str, typer.Option("--tenant", help="Tenant the database will contain.")
     ] = DEFAULT_TENANT,
+    indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
     """Create an empty database; refuse an existing path."""
     with report_errors(), SdeDatabase.create(db, tenant=tenant) as database:
-        write_json({"database": str(database.path), "tenant": database.tenant})
+        write_json(
+            {"database": str(database.path), "tenant": database.tenant}, indent=indent
+        )
 
 
 @app.command(name="import")
@@ -39,10 +54,11 @@ def import_release(
             file_okay=False,
         ),
     ],
+    indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
     """Import a complete local release."""
     with report_errors(), SdeDatabase.open(db) as database:
-        write_json(database.import_release(source))
+        write_json(database.import_release(source), indent=indent)
 
 
 @app.command()
@@ -51,6 +67,7 @@ def sync(
     quiet: Annotated[
         bool, typer.Option("--quiet", help="Suppress download progress.")
     ] = False,
+    indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
     """Incrementally synchronize the latest release for the database tenant."""
     with (
@@ -59,5 +76,137 @@ def sync(
         SdeClient(tenant=database.tenant) as client,
     ):
         write_json(
-            database.sync(client, progress=None if quiet else show_download_progress)
+            database.sync(client, progress=None if quiet else show_download_progress),
+            indent=indent,
         )
+
+
+@app.command()
+def freshness(db: DatabaseOption, indent: IndentOption = DEFAULT_INDENT) -> None:
+    """Compare the local current release with remote latest without syncing."""
+    with (
+        report_errors(),
+        SdeDatabase.open(db) as database,
+        SdeClient(tenant=database.tenant) as client,
+    ):
+        write_json(database.freshness(client), indent=indent)
+
+
+@app.command()
+def releases(db: DatabaseOption, indent: IndentOption = DEFAULT_INDENT) -> None:
+    """List retained local releases, newest first."""
+    with report_errors(), SdeDatabase.open(db) as database:
+        write_json(database.list_releases(), indent=indent)
+
+
+@app.command()
+def release(
+    db: DatabaseOption,
+    release: ReleaseOption = None,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Show a complete stored release manifest."""
+    with report_errors(), SdeDatabase.open(db) as database:
+        write_json(database.get_release(release).raw, indent=indent)
+
+
+@app.command()
+def datasets(
+    db: DatabaseOption,
+    release: ReleaseOption = None,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """List datasets and index metadata for a release."""
+    with report_errors(), SdeDatabase.open(db) as database:
+        write_json(database.list_datasets(release), indent=indent)
+
+
+@app.command()
+def schema(
+    db: DatabaseOption,
+    dataset: DatasetOption,
+    release: ReleaseOption = None,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Show the stored JSON schema for a dataset."""
+    with report_errors(), SdeDatabase.open(db) as database:
+        write_json(database.get_schema(dataset, release=release), indent=indent)
+
+
+@app.command()
+def count(
+    db: DatabaseOption,
+    dataset: DatasetOption,
+    release: ReleaseOption = None,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Count the records in a dataset."""
+    with report_errors(), SdeDatabase.open(db) as database:
+        write_json(database.count(dataset, release=release), indent=indent)
+
+
+@app.command()
+def get(
+    db: DatabaseOption,
+    dataset: DatasetOption,
+    key: Annotated[
+        str,
+        typer.Option("--key", help="Record key, parsed by the dataset key type."),
+    ],
+    release: ReleaseOption = None,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Fetch one record; a missing record is an error."""
+    with report_errors(), SdeDatabase.open(db) as database:
+        typed_key = _parse_key(database, dataset=dataset, key=key, release=release)
+        record = database.get_record(dataset, typed_key, release=release)
+        if record is None:
+            typer.echo(
+                f"Error: Record {typed_key!r} is not present in dataset {dataset!r}.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        write_json(record, indent=indent)
+
+
+@app.command()
+def records(
+    db: DatabaseOption,
+    dataset: DatasetOption,
+    release: ReleaseOption = None,
+    limit: Annotated[
+        int, typer.Option("--limit", help="Maximum records to return.", min=1)
+    ] = 100,
+    offset: Annotated[
+        int, typer.Option("--offset", help="Records to skip.", min=0)
+    ] = 0,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """List an ordered page of [key, record] pairs."""
+    with report_errors(), SdeDatabase.open(db) as database:
+        write_json(
+            database.get_records(dataset, release=release, limit=limit, offset=offset),
+            indent=indent,
+        )
+
+
+def _parse_key(
+    database: SdeDatabase, *, dataset: str, key: str, release: str | None
+) -> int | str:
+    """Convert a command-line key to the dataset's declared key type.
+
+    Unknown datasets return the key unchanged so the query reports them.
+    """
+    key_types = {
+        summary.name: summary.key_type for summary in database.list_datasets(release)
+    }
+    match key_types.get(dataset):
+        case "integer":
+            try:
+                return int(key)
+            except ValueError as error:
+                raise InvalidRecordKeyError(
+                    f"Dataset {dataset!r} requires an integer record key, not {key!r}."
+                ) from error
+        case _:
+            return key

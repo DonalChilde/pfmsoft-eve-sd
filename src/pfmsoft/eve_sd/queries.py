@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import msgspec
 
+from pfmsoft.eve_sd.codecs import RECORD_DECODER
 from pfmsoft.eve_sd.errors import (
     DatabaseError,
     DatasetNotFoundError,
@@ -405,16 +406,15 @@ def _decode_record(
             f"Stored record {key!r} in dataset {dataset!r} has invalid bytes."
         )
     try:
-        record = msgspec.json.decode(content)
+        return RECORD_DECODER.decode(content)
+    except msgspec.ValidationError as error:
+        raise ReleaseIntegrityError(
+            f"Stored record {key!r} in dataset {dataset!r} is not an object."
+        ) from error
     except msgspec.DecodeError as error:
         raise ReleaseIntegrityError(
             f"Stored record {key!r} in dataset {dataset!r} is invalid JSON."
         ) from error
-    if not isinstance(record, dict):
-        raise ReleaseIntegrityError(
-            f"Stored record {key!r} in dataset {dataset!r} is not an object."
-        )
-    return record
 
 
 def _required_bytes(value: object, label: str, release_id: str) -> bytes:

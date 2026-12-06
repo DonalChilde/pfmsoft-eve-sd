@@ -38,6 +38,7 @@ consistent within and across projects. Use only those that apply.
 | `--to PATH`             | Output destination (file or directory). Accept `-` for stdout when the output is a stream.                       |
 | `--overwrite`           | Allow replacing an existing destination. Without it, refuse to clobber and exit nonzero with a clear message.    |
 | `--quiet` / `-q`        | Suppress progress and informational chatter on stderr. Never suppress results or errors.                         |
+| `--indent N` | Indentation for structured (typically JSON) output; default `2`. Allow a compact form (for example `0` or a negative value, per the serializer) for machine-oriented pipelines. |
 | `--dry-run` / `--apply` | Preview a destructive or state-changing operation; make preview the default when the project requires it.        |
 | `--verbose` / `-v`      | Increase diagnostic detail, typically by raising log verbosity.                                                  |
 | `--force`               | Bypass a safety check other than overwriting, such as confirmation prompts. Keep it distinct from `--overwrite`. |
@@ -57,6 +58,9 @@ consistent within and across projects. Use only those that apply.
   then replace), so a failed run does not leave a partial destination.
 - Keep flag meanings stable across commands; do not reuse an idiom's name for a
   different behavior.
+- Apply `--indent` in the shared output helper rather than per command, so every
+  structured-output command formats consistently. Document how the compact form
+  is selected.
 
 ## Output and errors
 

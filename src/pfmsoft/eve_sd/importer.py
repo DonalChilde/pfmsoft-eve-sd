@@ -12,6 +12,7 @@ from typing import Protocol
 
 import msgspec
 
+from pfmsoft.eve_sd.codecs import RECORD_DECODER, RECORD_ENCODER
 from pfmsoft.eve_sd.database import SdeDatabase
 from pfmsoft.eve_sd.errors import (
     DatabaseError,
@@ -374,8 +375,6 @@ def _stage_records(
 ) -> int:
     """Stream, validate, and stage all records from one JSONL file."""
     table_name = _record_table(schema.key_type)
-    decoder = msgspec.json.Decoder()
-    encoder = msgspec.json.Encoder()
     statement = (
         f"INSERT INTO {table_name} "
         "(dataset_name, record_key, record_json, published) VALUES (?, ?, ?, ?)"
@@ -385,17 +384,17 @@ def _stage_records(
         with data_path.open("rb") as source:
             for line_number, line in enumerate(source, start=1):
                 try:
-                    record = decoder.decode(line)
+                    record = RECORD_DECODER.decode(line)
+                except msgspec.ValidationError as error:
+                    raise ReleaseImportError(
+                        f"Dataset {dataset_name!r} line {line_number} must be "
+                        "a JSON object."
+                    ) from error
                 except msgspec.DecodeError as error:
                     raise ReleaseImportError(
                         f"Invalid JSON in dataset {dataset_name!r} at line "
                         f"{line_number}."
                     ) from error
-                if not isinstance(record, dict):
-                    raise ReleaseImportError(
-                        f"Dataset {dataset_name!r} line {line_number} must be "
-                        "a JSON object."
-                    )
 
                 key = record.get(schema.key_field)
                 validated_key = _validate_key(
@@ -417,7 +416,7 @@ def _stage_records(
                         (
                             dataset_name,
                             validated_key,
-                            encoder.encode(record),
+                            RECORD_ENCODER.encode(record),
                             published,
                         ),
                     )

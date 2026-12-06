@@ -377,3 +377,27 @@ def test_older_release_cannot_replace_current(tmp_path: Path) -> None:
         assert database.connection.execute(
             "SELECT current_release_id FROM database_settings"
         ).fetchone() == ("20261202T110648Z",)
+
+
+@pytest.mark.parametrize(
+    ("line", "message"),
+    [
+        ("{bad\n", "Invalid JSON in dataset 'types' at line 1"),
+        ("[1]\n", "Dataset 'types' line 1 must be a JSON object"),
+    ],
+)
+def test_malformed_or_non_object_record_lines_are_rejected(
+    tmp_path: Path, line: str, message: str
+) -> None:
+    """Record lines must decode as JSON objects."""
+    release = _write_release(
+        tmp_path,
+        release_id="20261201T110701Z",
+        release_date="2026-12-01T11:07:01Z",
+        records=[],
+    )
+    (release / "data" / "types.jsonl").write_text(line, encoding="utf-8")
+
+    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+        with pytest.raises(ReleaseImportError, match=message):
+            database.import_release(release)

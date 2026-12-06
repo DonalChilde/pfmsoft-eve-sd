@@ -1,6 +1,5 @@
 """HTTP client for discovering and downloading EVE SDE releases."""
 
-import json
 import os
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -13,7 +12,11 @@ from urllib.parse import quote, urlsplit
 from httpx2 import Client, HTTPStatusError, RequestError
 
 from pfmsoft.eve_sd.errors import DownloadError, ManifestError, RemoteError
-from pfmsoft.eve_sd.metadata import parse_release_manifest
+from pfmsoft.eve_sd.metadata import (
+    parse_release_list,
+    parse_release_manifest,
+    parse_tenant_list,
+)
 from pfmsoft.eve_sd.models import (
     DatasetManifest,
     DownloadAssetType,
@@ -91,19 +94,10 @@ class SdeClient:
         Raises:
             RemoteError: If the service response is invalid or unavailable.
         """
-        payload = self._fetch_json(self.service_root_url, "tenant list")
-        tenant_values = payload.get("tenants")
-        if not isinstance(tenant_values, list):
-            raise RemoteError("The tenant list response has no 'tenants' array.")
-
-        tenants: list[TenantSummary] = []
-        for value in tenant_values:
-            if not isinstance(value, Mapping):
-                raise RemoteError("A tenant list entry is not an object.")
-            name = _required_string(value, "name", "tenant list entry")
-            tenant_url = _required_string(value, "tenantUrl", "tenant list entry")
-            _validate_http_url(tenant_url, "tenant URL")
-            tenants.append(TenantSummary(name=name, tenant_url=tenant_url))
+        content = self._get_bytes(self.service_root_url, label="tenant list")
+        tenants = parse_tenant_list(content)
+        for tenant in tenants:
+            _validate_http_url(tenant.tenant_url, "tenant URL")
         return tenants
 
     def list_releases(self) -> list[RemoteReleaseSummary]:
@@ -115,24 +109,10 @@ class SdeClient:
         Raises:
             RemoteError: If the service response is invalid or unavailable.
         """
-        payload = self._fetch_json(self._tenant_release_url, "release list")
-        release_values = payload.get("releases")
-        if not isinstance(release_values, list):
-            raise RemoteError("The release list response has no 'releases' array.")
-
-        releases: list[RemoteReleaseSummary] = []
-        for value in release_values:
-            if not isinstance(value, Mapping):
-                raise RemoteError("A release list entry is not an object.")
-            release_id = _required_string(value, "release", "release list entry")
-            release_url = _required_string(value, "releaseUrl", "release list entry")
-            _validate_http_url(release_url, "release URL")
-            releases.append(
-                RemoteReleaseSummary(
-                    release_id=release_id,
-                    release_url=release_url,
-                )
-            )
+        content = self._get_bytes(self._tenant_release_url, label="release list")
+        releases = parse_release_list(content)
+        for release in releases:
+            _validate_http_url(release.release_url, "release URL")
         return releases
 
     def get_release(self, release: str = LATEST) -> ReleaseManifest:
@@ -296,17 +276,6 @@ class SdeClient:
         content = self._get_bytes(url, label=f"release {release!r} manifest")
         return content, parse_release_manifest(content)
 
-    def _fetch_json(self, url: str, label: str) -> dict[str, object]:
-        """Fetch a JSON object and report malformed service responses."""
-        content = self._get_bytes(url, label=label)
-        try:
-            decoded = json.loads(content)
-        except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise RemoteError(f"The {label} response is not valid JSON.") from error
-        if not isinstance(decoded, dict):
-            raise RemoteError(f"The {label} response must be a JSON object.")
-        return decoded
-
     def _get_bytes(self, url: str, *, label: str) -> bytes:
         """Fetch a complete, bounded-size metadata response with retries."""
         for attempt in range(self.max_retries + 1):
@@ -388,18 +357,6 @@ def _validate_http_url(value: str, label: str) -> None:
         raise RemoteError(f"Invalid {label}: {value!r}.") from error
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise RemoteError(f"Invalid {label}: {value!r}.")
-
-
-def _required_string(
-    value: Mapping[str, object],
-    key: str,
-    label: str,
-) -> str:
-    """Read a required non-empty string from a service response object."""
-    field = value.get(key)
-    if not isinstance(field, str) or not field:
-        raise RemoteError(f"The {label} field {key!r} must be a non-empty string.")
-    return field
 
 
 def _is_retryable(error: HTTPStatusError | RequestError) -> bool:

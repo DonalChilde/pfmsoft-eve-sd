@@ -6,7 +6,13 @@ from typing import Annotated
 import typer
 
 from pfmsoft.eve_sd import SdeClient
-from pfmsoft.eve_sd.cli.output import report_errors, show_download_progress, write_json
+from pfmsoft.eve_sd.cli.output import (
+    DEFAULT_INDENT,
+    IndentOption,
+    report_errors,
+    show_download_progress,
+    write_json,
+)
 from pfmsoft.eve_sd.settings import DEFAULT_TENANT, LATEST
 
 
@@ -24,6 +30,7 @@ def download(
     quiet: Annotated[
         bool, typer.Option("--quiet", help="Suppress download progress.")
     ] = False,
+    indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
     """Download a complete release and its schemas."""
     with report_errors(), SdeClient(tenant=tenant) as client:
@@ -32,4 +39,4 @@ def download(
             release=release,
             progress=None if quiet else show_download_progress,
         )
-        write_json({"directory": str(directory)})
+        write_json({"directory": str(directory)}, indent=indent)

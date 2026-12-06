@@ -1,19 +1,70 @@
-"""Parsing and validation for SDE release manifests and record schemas."""
+"""Parsing and validation for SDE manifests, service listings, and schemas.
 
-import json
+Known upstream JSON shapes are declared as private msgspec wire structs and
+converted to the public dataclasses in ``models``.
+"""
+
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import cast
+from typing import Annotated, cast
 
-from pfmsoft.eve_sd.errors import ManifestError, SchemaError
+import msgspec
+from msgspec import Meta, Struct, field
+
+from pfmsoft.eve_sd.codecs import METADATA_DECODER
+from pfmsoft.eve_sd.errors import ManifestError, RemoteError, SchemaError
 from pfmsoft.eve_sd.models import (
     DatasetManifest,
     KeyType,
     RecordSchema,
     ReleaseManifest,
+    RemoteReleaseSummary,
+    TenantSummary,
 )
 
 JsonObject = dict[str, object]
+NonEmptyStr = Annotated[str, Meta(min_length=1)]
+
+
+# Wire structs mirror upstream JSON; unknown fields are ignored so that
+# upstream additions do not break parsing.
+class _JsonlAssetWire(Struct, frozen=True):
+    url: NonEmptyStr
+    record_schema_url: NonEmptyStr = field(name="recordSchemaUrl")
+
+
+class _TableWire(Struct, frozen=True):
+    version: NonEmptyStr
+    jsonl: _JsonlAssetWire
+
+
+class _ManifestWire(Struct, frozen=True, rename="camel"):
+    release: NonEmptyStr
+    build_number: Annotated[int, Meta(ge=0)]
+    release_date: Annotated[datetime, Meta(tz=True)]
+    tables: dict[NonEmptyStr, _TableWire]
+
+
+class _TenantWire(Struct, frozen=True, rename="camel"):
+    name: NonEmptyStr
+    tenant_url: NonEmptyStr
+
+
+class _TenantListWire(Struct, frozen=True):
+    tenants: list[_TenantWire]
+
+
+class _ReleaseWire(Struct, frozen=True, rename="camel"):
+    release: NonEmptyStr
+    release_url: NonEmptyStr
+
+
+class _ReleaseListWire(Struct, frozen=True):
+    releases: list[_ReleaseWire]
+
+
+_TENANT_LIST_DECODER = msgspec.json.Decoder(_TenantListWire)
+_RELEASE_LIST_DECODER = msgspec.json.Decoder(_ReleaseListWire)
 
 
 def parse_release_manifest(
@@ -31,65 +82,53 @@ def parse_release_manifest(
         ManifestError: If required metadata or dataset URLs are invalid.
     """
     manifest = _decode_object(content, error_type=ManifestError, label="manifest")
-    release_id = _required_string(manifest, "release", ManifestError, "manifest")
-    build_number = manifest.get("buildNumber")
-    if not isinstance(build_number, int) or isinstance(build_number, bool):
-        raise ManifestError("Manifest field 'buildNumber' must be an integer.")
-    if build_number < 0:
-        raise ManifestError("Manifest field 'buildNumber' must be non-negative.")
-
-    release_date_value = _required_string(
-        manifest, "releaseDate", ManifestError, "manifest"
-    )
     try:
-        parsed_date = datetime.fromisoformat(release_date_value.replace("Z", "+00:00"))
-    except ValueError as error:
-        raise ManifestError(
-            f"Manifest field 'releaseDate' is not a valid ISO-8601 datetime: "
-            f"{release_date_value!r}."
-        ) from error
-    if parsed_date.tzinfo is None or parsed_date.utcoffset() is None:
-        raise ManifestError("Manifest field 'releaseDate' must include a timezone.")
-
-    tables_value = manifest.get("tables")
-    if not isinstance(tables_value, Mapping):
-        raise ManifestError("Manifest field 'tables' must be an object.")
-
-    tables: dict[str, DatasetManifest] = {}
-    for name, table_value in tables_value.items():
-        if not isinstance(name, str) or not name:
-            raise ManifestError("Manifest dataset names must be non-empty strings.")
-        if not isinstance(table_value, Mapping):
-            raise ManifestError(f"Manifest dataset {name!r} must be an object.")
-        version = _required_string(
-            table_value, "version", ManifestError, f"dataset {name!r}"
-        )
-        jsonl_value = table_value.get("jsonl")
-        if not isinstance(jsonl_value, Mapping):
-            raise ManifestError(f"Manifest dataset {name!r} has no JSONL metadata.")
-        jsonl_url = _required_string(
-            jsonl_value, "url", ManifestError, f"dataset {name!r} JSONL metadata"
-        )
-        schema_url = _required_string(
-            jsonl_value,
-            "recordSchemaUrl",
-            ManifestError,
-            f"dataset {name!r} JSONL metadata",
-        )
-        tables[name] = DatasetManifest(
-            name=name,
-            version=version,
-            jsonl_url=jsonl_url,
-            schema_url=schema_url,
-        )
-
+        wire = msgspec.convert(manifest, _ManifestWire)
+    except msgspec.ValidationError as error:
+        raise ManifestError(f"Invalid manifest: {error}") from error
     return ReleaseManifest(
-        release_id=release_id,
-        build_number=build_number,
-        release_date=parsed_date.astimezone(UTC),
-        tables=tables,
+        release_id=wire.release,
+        build_number=wire.build_number,
+        release_date=wire.release_date.astimezone(UTC),
+        tables={
+            name: DatasetManifest(
+                name=name,
+                version=table.version,
+                jsonl_url=table.jsonl.url,
+                schema_url=table.jsonl.record_schema_url,
+            )
+            for name, table in wire.tables.items()
+        },
         raw=manifest,
     )
+
+
+def parse_tenant_list(content: bytes) -> list[TenantSummary]:
+    """Parse the service root's tenant listing.
+
+    Raises:
+        RemoteError: If the response is not a valid tenant listing.
+    """
+    wire = _decode_listing(content, _TENANT_LIST_DECODER, label="tenant list")
+    return [
+        TenantSummary(name=tenant.name, tenant_url=tenant.tenant_url)
+        for tenant in wire.tenants
+    ]
+
+
+def parse_release_list(content: bytes) -> list[RemoteReleaseSummary]:
+    """Parse a tenant's release listing.
+
+    Raises:
+        RemoteError: If the response is not a valid release listing.
+    """
+    wire = _decode_listing(content, _RELEASE_LIST_DECODER, label="release list")
+    return [
+        RemoteReleaseSummary(
+            release_id=release.release, release_url=release.release_url
+        )
+        for release in wire.releases
+    ]
 
 
 def parse_record_schema(
@@ -156,22 +195,20 @@ def _decode_object(
             raise error_type(f"The {label} must use string object keys.")
         return dict(content)
     try:
-        decoded = json.loads(content)
-    except (UnicodeDecodeError, json.JSONDecodeError, TypeError) as error:
+        return METADATA_DECODER.decode(content)
+    except msgspec.ValidationError as error:
+        raise error_type(f"The {label} must be a JSON object.") from error
+    except (msgspec.DecodeError, TypeError) as error:
         raise error_type(f"The {label} is not valid JSON.") from error
-    if not isinstance(decoded, dict):
-        raise error_type(f"The {label} must be a JSON object.")
-    return decoded
 
 
-def _required_string(
-    value: Mapping[str, object],
-    key: str,
-    error_type: type[ManifestError],
-    label: str,
-) -> str:
-    """Return a required non-empty string from a metadata object."""
-    field = value.get(key)
-    if not isinstance(field, str) or not field:
-        raise error_type(f"{label} field {key!r} must be a non-empty string.")
-    return field
+def _decode_listing[T](
+    content: bytes, decoder: msgspec.json.Decoder[T], *, label: str
+) -> T:
+    """Decode and validate a service listing response."""
+    try:
+        return decoder.decode(content)
+    except msgspec.ValidationError as error:
+        raise RemoteError(f"Invalid {label} response: {error}") from error
+    except msgspec.DecodeError as error:
+        raise RemoteError(f"The {label} response is not valid JSON.") from error
