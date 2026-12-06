@@ -7,11 +7,21 @@ import msgspec
 import typer
 
 from pfmsoft.eve_sd.errors import SdeError
+from pfmsoft.eve_sd.models import DownloadProgress
 
 
 def write_json(value: object) -> None:
     """Write a JSON value to stdout."""
     typer.echo(msgspec.json.encode(value).decode("utf-8"))
+
+
+def show_download_progress(progress: DownloadProgress) -> None:
+    """Report a completed download asset on stderr."""
+    typer.echo(
+        f"[{progress.completed}/{progress.total}] "
+        f"{progress.dataset} ({progress.asset_type})",
+        err=True,
+    )
 
 
 @contextmanager

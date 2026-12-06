@@ -11,18 +11,24 @@ eve-sd --help
 
 ## Rewrite CLI (in progress)
 
-The current CLI supports remote discovery and complete release downloads:
+The current CLI supports remote discovery, complete release downloads, and
+creating and updating a local database:
 
 ```bash
 eve-sd remote tenants
 eve-sd remote releases --tenant tranquility
 eve-sd remote release --release latest
 eve-sd download --to ./sde --release latest
+eve-sd db init --db ./sde.db --tenant tranquility
+eve-sd db import --db ./sde.db --from ./sde/<release>
+eve-sd db sync --db ./sde.db
 ```
 
 Commands write JSON to stdout and errors or download progress to stderr.
-Use `--quiet` with `download` to suppress progress. Database commands are not
-implemented in the rewrite CLI yet; use the release-aware Python API below.
+Use `--quiet` with `download` or `db sync` to suppress progress. `db init`
+refuses an existing path; other `db` commands require an existing database.
+Database query, rollback, and retention commands are not implemented in the
+rewrite CLI yet; use the release-aware Python API below.
 
 To embed the commands in another Typer application, import
 `pfmsoft.eve_sd.cli.app` and add it with `add_typer`. The host application is

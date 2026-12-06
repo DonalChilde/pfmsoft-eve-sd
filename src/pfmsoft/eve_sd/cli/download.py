@@ -5,18 +5,9 @@ from typing import Annotated
 
 import typer
 
-from pfmsoft.eve_sd import DownloadProgress, SdeClient
-from pfmsoft.eve_sd.cli.output import report_errors, write_json
+from pfmsoft.eve_sd import SdeClient
+from pfmsoft.eve_sd.cli.output import report_errors, show_download_progress, write_json
 from pfmsoft.eve_sd.settings import DEFAULT_TENANT, LATEST
-
-
-def _show_progress(progress: DownloadProgress) -> None:
-    """Report a completed download asset on stderr."""
-    typer.echo(
-        f"[{progress.completed}/{progress.total}] "
-        f"{progress.dataset} ({progress.asset_type})",
-        err=True,
-    )
 
 
 def download(
@@ -39,6 +30,6 @@ def download(
         directory = client.download_release(
             to,
             release=release,
-            progress=None if quiet else _show_progress,
+            progress=None if quiet else show_download_progress,
         )
         write_json({"directory": str(directory)})
