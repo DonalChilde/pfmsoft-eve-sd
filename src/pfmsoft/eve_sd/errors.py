@@ -41,5 +41,25 @@ class DatabaseFormatError(DatabaseError):
     """A database does not use a supported eve-sd format."""
 
 
+class ReleaseNotFoundError(DatabaseError):
+    """A requested release is not retained in the database."""
+
+
+class DatasetNotFoundError(DatabaseError):
+    """A requested dataset is not present in the selected release."""
+
+
+class InvalidRecordKeyError(DatabaseError):
+    """A record key does not match the dataset's declared key type."""
+
+
+class RollbackError(DatabaseError):
+    """A requested release cannot be activated as the current snapshot."""
+
+
+class ReleaseIntegrityError(DatabaseError):
+    """A retained release or its referenced content is incomplete or corrupt."""
+
+
 class TenantMismatchError(DatabaseError):
     """A database is bound to a different tenant."""

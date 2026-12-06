@@ -69,6 +69,38 @@ class FreshnessReport:
 
 
 @dataclass(frozen=True, slots=True)
+class ReleaseSummary:
+    """Metadata for one locally retained release."""
+
+    release_id: str
+    build_number: int
+    release_date: datetime
+    is_current: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DatasetSummary:
+    """Indexed dataset metadata associated with a release."""
+
+    release_id: str
+    name: str
+    version: str
+    key_field: str
+    key_type: KeyType
+    record_count: int
+    schema_hash: str
+    has_published: bool
+
+
+@dataclass(frozen=True, slots=True)
+class RollbackResult:
+    """Release IDs before and after a successful rollback operation."""
+
+    previous_release_id: str
+    current_release_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class DatasetManifest:
     """Manifest metadata needed to retrieve one dataset and its schema."""
 

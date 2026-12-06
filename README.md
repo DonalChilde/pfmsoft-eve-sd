@@ -165,7 +165,38 @@ eve-sd export jsonl-to-json --from ./sde/3419624 --to ./json --container list
 
 ## Programmatic API Usage
 
-Expected pattern: create the SQLite database with the CLI first, then use the
+### Release-aware database API
+
+The rewrite-era API imports complete release downloads, reuses unchanged data
+content, and supports current or historical release queries:
+
+```python
+from pathlib import Path
+
+from pfmsoft.eve_sd import SdeClient, SdeDatabase
+
+with SdeClient() as client:
+    release_dir = client.download_release(
+        Path("./sde"),
+        release="20261201T110701Z",
+    )
+    with SdeDatabase.create(Path("./sde.db"), tenant=client.tenant) as database:
+        database.import_release(release_dir)
+        print(database.get_release().release_id)
+        print(database.list_datasets())
+        print(database.get_record("types", 34))
+        print(database.get_records("types", limit=10))
+
+        older_release = database.list_releases()[-1].release_id
+        database.rollback(release=older_release)
+```
+
+`get_release`, `list_datasets`, `get_schema`, `count`, `get_record`, and
+`get_records` accept a `release=` selector for retained historical snapshots.
+Rollback validates the target snapshot before making it current and preserves
+release history.
+
+Legacy API pattern: create the SQLite database with the CLI first, then use the
 Python API to query it.
 
 ### API Example: create_read_write_connection + DatasetDbQuery

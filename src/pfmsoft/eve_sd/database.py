@@ -14,7 +14,15 @@ from pfmsoft.eve_sd.errors import (
     DatabaseFormatError,
     TenantMismatchError,
 )
-from pfmsoft.eve_sd.models import DownloadProgress, FreshnessReport, ImportSummary
+from pfmsoft.eve_sd.models import (
+    DatasetSummary,
+    DownloadProgress,
+    FreshnessReport,
+    ImportSummary,
+    ReleaseManifest,
+    ReleaseSummary,
+    RollbackResult,
+)
 
 if TYPE_CHECKING:
     from pfmsoft.eve_sd.client import SdeClient
@@ -226,6 +234,86 @@ class SdeDatabase:
         from pfmsoft.eve_sd.freshness import compare_freshness
 
         return compare_freshness(self, client)
+
+    def list_releases(self) -> list[ReleaseSummary]:
+        """List retained releases newest first."""
+        from pfmsoft.eve_sd.queries import list_releases
+
+        return list_releases(self)
+
+    def get_release(self, release: str | None = None) -> ReleaseManifest:
+        """Get the current or a selected retained release manifest."""
+        from pfmsoft.eve_sd.queries import get_release
+
+        return get_release(self, release)
+
+    def list_datasets(
+        self,
+        release: str | None = None,
+    ) -> list[DatasetSummary]:
+        """List datasets and index metadata for the current or selected release."""
+        from pfmsoft.eve_sd.queries import list_datasets
+
+        return list_datasets(self, release)
+
+    def get_schema(
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+    ) -> dict[str, object]:
+        """Return the full stored schema for a dataset."""
+        from pfmsoft.eve_sd.queries import get_schema
+
+        return get_schema(self, dataset, release=release)
+
+    def count(
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+    ) -> int:
+        """Count records in a dataset from the current or selected release."""
+        from pfmsoft.eve_sd.queries import count
+
+        return count(self, dataset, release=release)
+
+    def get_record(
+        self,
+        dataset: str,
+        key: int | str,
+        *,
+        release: str | None = None,
+    ) -> dict[str, object] | None:
+        """Get one typed-key record, or ``None`` if that key is absent."""
+        from pfmsoft.eve_sd.queries import get_record
+
+        return get_record(self, dataset, key, release=release)
+
+    def get_records(
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[tuple[int | str, dict[str, object]]]:
+        """Get an ordered page of records from a selected dataset snapshot."""
+        from pfmsoft.eve_sd.queries import get_records
+
+        return get_records(
+            self,
+            dataset,
+            release=release,
+            limit=limit,
+            offset=offset,
+        )
+
+    def rollback(self, *, release: str) -> RollbackResult:
+        """Atomically activate an intact earlier retained release."""
+        from pfmsoft.eve_sd.rollback import rollback_database
+
+        return rollback_database(self, release=release)
 
     def __enter__(self) -> Self:
         """Return this open database as a context manager."""

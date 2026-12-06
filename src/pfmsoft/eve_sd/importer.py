@@ -90,6 +90,130 @@ def import_sync_release(database: SdeDatabase, directory: Path) -> ImportSummary
     )
 
 
+def verify_stored_release(
+    connection: sqlite3.Connection,
+    release_id: str,
+) -> ReleaseManifest:
+    """Verify a retained release manifest, membership, schemas, and records."""
+    try:
+        release_row = connection.execute(
+            """
+            SELECT build_number, release_date, manifest_json, manifest_hash
+            FROM releases WHERE release_id = ?
+            """,
+            (release_id,),
+        ).fetchone()
+        memberships = connection.execute(
+            """
+            SELECT rd.dataset_name, dc.content_id, dc.data_version,
+                   dc.key_field, dc.key_type, dc.record_count, dc.content_hash,
+                   rd.schema_hash, schemas.schema_json
+            FROM release_datasets AS rd
+            JOIN dataset_content AS dc ON dc.content_id = rd.content_id
+            LEFT JOIN schemas ON schemas.schema_hash = rd.schema_hash
+            WHERE rd.release_id = ? ORDER BY rd.dataset_name
+            """,
+            (release_id,),
+        ).fetchall()
+    except sqlite3.Error as error:
+        raise ReleaseImportError(
+            f"Could not inspect retained release {release_id!r}."
+        ) from error
+    if release_row is None:
+        raise ReleaseImportError(f"Release {release_id!r} is not retained.")
+
+    build_number, release_date, manifest_bytes, manifest_hash = release_row
+    if (
+        not isinstance(build_number, int)
+        or isinstance(build_number, bool)
+        or not isinstance(release_date, str)
+        or not isinstance(manifest_bytes, bytes)
+        or not isinstance(manifest_hash, str)
+        or hashlib.sha256(manifest_bytes).hexdigest() != manifest_hash
+    ):
+        raise ReleaseImportError(
+            f"Release {release_id!r} manifest or metadata failed integrity checks."
+        )
+    try:
+        manifest = parse_release_manifest(manifest_bytes)
+    except ManifestError as error:
+        raise ReleaseImportError(
+            f"Release {release_id!r} has an invalid stored manifest."
+        ) from error
+    if (
+        manifest.release_id != release_id
+        or manifest.build_number != build_number
+        or _format_release_date(manifest.release_date) != release_date
+    ):
+        raise ReleaseImportError(
+            f"Release {release_id!r} metadata does not match its manifest."
+        )
+
+    if {row[0] for row in memberships} != set(manifest.tables):
+        raise ReleaseImportError(
+            f"Release {release_id!r} dataset membership does not match its manifest."
+        )
+    for (
+        dataset_name,
+        content_id,
+        data_version,
+        key_field,
+        key_type,
+        record_count,
+        content_hash,
+        schema_hash,
+        schema_bytes,
+    ) in memberships:
+        table = manifest.tables[dataset_name]
+        if data_version != table.version:
+            raise ReleaseImportError(
+                f"Release {release_id!r} dataset {dataset_name!r} version "
+                "does not match its manifest."
+            )
+        if (
+            not isinstance(schema_hash, str)
+            or not isinstance(schema_bytes, bytes)
+            or hashlib.sha256(schema_bytes).hexdigest() != schema_hash
+        ):
+            raise ReleaseImportError(
+                f"Release {release_id!r} dataset {dataset_name!r} schema "
+                "failed its integrity check."
+            )
+        try:
+            schema = parse_record_schema(schema_bytes)
+        except SchemaError as error:
+            raise ReleaseImportError(
+                f"Release {release_id!r} dataset {dataset_name!r} "
+                "has an invalid stored schema."
+            ) from error
+        if schema.key_field != key_field or schema.key_type != key_type:
+            raise ReleaseImportError(
+                f"Release {release_id!r} dataset {dataset_name!r} schema does "
+                "not match its indexed key metadata."
+            )
+        if (
+            not isinstance(record_count, int)
+            or isinstance(record_count, bool)
+            or record_count < 0
+            or not isinstance(content_hash, str)
+        ):
+            raise ReleaseImportError(
+                f"Release {release_id!r} dataset {dataset_name!r} has invalid "
+                "content metadata."
+            )
+        dataset = _StagedDataset(
+            manifest=table,
+            schema=schema,
+            schema_bytes=schema_bytes,
+            schema_hash=schema_hash,
+            record_count=record_count,
+            content_hash=content_hash,
+        )
+        _verify_content_integrity(connection, content_id, dataset)
+
+    return manifest
+
+
 def _import_release(
     database: SdeDatabase,
     directory: Path,
