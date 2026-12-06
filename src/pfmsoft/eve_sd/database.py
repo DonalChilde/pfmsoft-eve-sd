@@ -1,17 +1,23 @@
 """Versioned SQLite storage foundation for the rewrite-era eve-sd API."""
 
+from __future__ import annotations
+
 import sqlite3
+from collections.abc import Callable
 from importlib.resources import files
 from pathlib import Path
 from types import TracebackType
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from pfmsoft.eve_sd.errors import (
     DatabaseError,
     DatabaseFormatError,
     TenantMismatchError,
 )
-from pfmsoft.eve_sd.models import ImportSummary
+from pfmsoft.eve_sd.models import DownloadProgress, ImportSummary
+
+if TYPE_CHECKING:
+    from pfmsoft.eve_sd.client import SdeClient
 
 DATABASE_VERSION = 1
 
@@ -171,6 +177,34 @@ class SdeDatabase:
         from pfmsoft.eve_sd.importer import import_release
 
         return import_release(self, directory)
+
+    def sync(
+        self,
+        client: SdeClient,
+        *,
+        progress: Callable[[DownloadProgress], None] | None = None,
+    ) -> ImportSummary:
+        """Incrementally synchronize the latest release for this database.
+
+        Args:
+            client: HTTP client configured for the database tenant.
+            progress: Optional callback invoked after a downloaded asset
+                completes.
+
+        Returns:
+            Release ID and dataset changes relative to the previous current
+            snapshot.
+
+        Raises:
+            TenantMismatchError: If the client is configured for another tenant.
+            RemoteError: If the release manifest or an asset cannot be fetched.
+            ReleaseImportError: If downloaded or stored release content is
+                invalid or older than the active snapshot.
+            DatabaseError: If atomic publication fails.
+        """
+        from pfmsoft.eve_sd.sync import sync_database
+
+        return sync_database(self, client, progress=progress)
 
     def __enter__(self) -> Self:
         """Return this open database as a context manager."""

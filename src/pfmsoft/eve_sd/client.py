@@ -184,7 +184,6 @@ class SdeClient:
             raise FileExistsError(f"Release destination already exists: {destination}")
 
         jobs = _make_download_jobs(manifest.tables)
-        total = len(jobs)
         with TemporaryDirectory(
             prefix=f".{manifest.release_id}.",
             dir=root,
@@ -198,34 +197,7 @@ class SdeClient:
                 manifest_bytes
             )
 
-            with ThreadPoolExecutor(max_workers=self.max_concurrency) as executor:
-                future_jobs = {
-                    executor.submit(
-                        self._download_asset,
-                        job_url,
-                        staging / relative_path,
-                    ): (dataset_name, asset_type)
-                    for dataset_name, asset_type, job_url, relative_path in jobs
-                }
-                try:
-                    completed = 0
-                    for future in as_completed(future_jobs):
-                        dataset_name, asset_type = future_jobs[future]
-                        future.result()
-                        completed += 1
-                        if progress is not None:
-                            progress(
-                                DownloadProgress(
-                                    dataset=dataset_name,
-                                    asset_type=asset_type,
-                                    completed=completed,
-                                    total=total,
-                                )
-                            )
-                except Exception:
-                    for future in future_jobs:
-                        future.cancel()
-                    raise
+            self._run_download_jobs(staging, jobs, progress)
 
             if destination.exists() or destination.is_symlink():
                 raise FileExistsError(
@@ -233,6 +205,65 @@ class SdeClient:
                 )
             os.rename(staging, destination)
         return destination
+
+    def _download_sync_release(
+        self,
+        directory: Path,
+        manifest_bytes: bytes,
+        manifest: ReleaseManifest,
+        *,
+        data_names: set[str],
+        progress: ProgressCallback | None,
+    ) -> Path:
+        """Download a sync staging directory with schemas and selected data."""
+        _validate_path_component(manifest.release_id, "release ID")
+        release_dir = directory / manifest.release_id
+        data_dir = release_dir / "data"
+        schemas_dir = release_dir / "schemas"
+        data_dir.mkdir(parents=True)
+        schemas_dir.mkdir()
+        (release_dir / f"{manifest.release_id}-manifest.json").write_bytes(
+            manifest_bytes
+        )
+        jobs = _make_download_jobs(manifest.tables, data_names=data_names)
+        self._run_download_jobs(release_dir, jobs, progress)
+        return release_dir
+
+    def _run_download_jobs(
+        self,
+        staging: Path,
+        jobs: list[tuple[str, DownloadAssetType, str, Path]],
+        progress: ProgressCallback | None,
+    ) -> None:
+        """Download a bounded set of assets into a staging directory."""
+        with ThreadPoolExecutor(max_workers=self.max_concurrency) as executor:
+            future_jobs = {
+                executor.submit(
+                    self._download_asset,
+                    job_url,
+                    staging / relative_path,
+                ): (dataset_name, asset_type)
+                for dataset_name, asset_type, job_url, relative_path in jobs
+            }
+            try:
+                completed = 0
+                for future in as_completed(future_jobs):
+                    dataset_name, asset_type = future_jobs[future]
+                    future.result()
+                    completed += 1
+                    if progress is not None:
+                        progress(
+                            DownloadProgress(
+                                dataset=dataset_name,
+                                asset_type=asset_type,
+                                completed=completed,
+                                total=len(jobs),
+                            )
+                        )
+            except Exception:
+                for future in future_jobs:
+                    future.cancel()
+                raise
 
     def close(self) -> None:
         """Close the HTTP client if this instance created it."""
@@ -307,25 +338,28 @@ class SdeClient:
 
 def _make_download_jobs(
     tables: Mapping[str, DatasetManifest],
+    *,
+    data_names: set[str] | None = None,
 ) -> list[tuple[str, DownloadAssetType, str, Path]]:
     """Create validated data/schema download jobs from manifest metadata."""
     jobs: list[tuple[str, DownloadAssetType, str, Path]] = []
     for dataset_name, table in tables.items():
         _validate_path_component(dataset_name, "dataset name")
-        jobs.extend(
-            (
+        if data_names is None or dataset_name in data_names:
+            jobs.append(
                 (
                     dataset_name,
                     "jsonl",
                     table.jsonl_url,
                     Path("data") / f"{dataset_name}.jsonl",
                 ),
-                (
-                    dataset_name,
-                    "schema",
-                    table.schema_url,
-                    Path("schemas") / f"{dataset_name}.schema.json",
-                ),
+            )
+        jobs.append(
+            (
+                dataset_name,
+                "schema",
+                table.schema_url,
+                Path("schemas") / f"{dataset_name}.schema.json",
             )
         )
     return jobs

@@ -71,7 +71,33 @@ class _StagedDataset:
 
 
 def import_release(database: SdeDatabase, directory: Path) -> ImportSummary:
-    """Validate a release on disk, then atomically publish it to the database."""
+    """Validate a complete downloaded release and atomically publish it."""
+    return _import_release(
+        database,
+        directory,
+        reuse_stored_content=False,
+        activate_existing=False,
+    )
+
+
+def import_sync_release(database: SdeDatabase, directory: Path) -> ImportSummary:
+    """Publish a sync staging directory, reusing verified stored data versions."""
+    return _import_release(
+        database,
+        directory,
+        reuse_stored_content=True,
+        activate_existing=True,
+    )
+
+
+def _import_release(
+    database: SdeDatabase,
+    directory: Path,
+    *,
+    reuse_stored_content: bool,
+    activate_existing: bool,
+) -> ImportSummary:
+    """Validate staged files and atomically publish one complete snapshot."""
     release_dir = directory.expanduser().resolve()
     if not release_dir.is_dir():
         raise ReleaseImportError(f"Release directory does not exist: {release_dir}")
@@ -98,6 +124,9 @@ def import_release(database: SdeDatabase, directory: Path) -> ImportSummary:
                     staging_connection,
                     release_dir,
                     manifest,
+                    reuse_connection=(
+                        database.connection if reuse_stored_content else None
+                    ),
                 )
                 return _publish_release(
                     database,
@@ -105,6 +134,7 @@ def import_release(database: SdeDatabase, directory: Path) -> ImportSummary:
                     manifest_bytes,
                     manifest,
                     staged_datasets,
+                    activate_existing=activate_existing,
                 )
     except ReleaseImportError:
         raise
@@ -122,6 +152,8 @@ def _stage_datasets(
     connection: sqlite3.Connection,
     release_dir: Path,
     manifest: ReleaseManifest,
+    *,
+    reuse_connection: sqlite3.Connection | None,
 ) -> list[_StagedDataset]:
     """Validate each schema and stream JSONL rows into a temporary database."""
     staged: list[_StagedDataset] = []
@@ -129,7 +161,6 @@ def _stage_datasets(
         _validate_path_component(dataset_name, "dataset name")
         data_path = release_dir / "data" / f"{dataset_name}.jsonl"
         schema_path = release_dir / "schemas" / f"{dataset_name}.schema.json"
-        _require_file(data_path, "dataset JSONL")
         schema_bytes = _read_required_file(schema_path, "dataset schema")
 
         try:
@@ -138,6 +169,23 @@ def _stage_datasets(
             raise ReleaseImportError(
                 f"Invalid schema for dataset {dataset_name!r}: {error}"
             ) from error
+        if not data_path.is_file():
+            if data_path.exists() or data_path.is_symlink():
+                raise ReleaseImportError(
+                    f"Dataset JSONL path is not a regular file: {data_path}"
+                )
+            if reuse_connection is None:
+                raise ReleaseImportError(f"Missing dataset JSONL: {data_path}")
+            staged.append(
+                _stored_dataset(
+                    reuse_connection,
+                    table,
+                    schema,
+                    schema_bytes,
+                )
+            )
+            continue
+        _require_file(data_path, "dataset JSONL")
         record_count = _stage_records(
             connection,
             data_path,
@@ -162,6 +210,35 @@ def _stage_datasets(
         )
     connection.commit()
     return staged
+
+
+def _stored_dataset(
+    connection: sqlite3.Connection,
+    table: DatasetManifest,
+    schema: RecordSchema,
+    schema_bytes: bytes,
+) -> _StagedDataset:
+    """Build staged metadata for a data version already present in the database."""
+    row = connection.execute(
+        """
+        SELECT key_field, key_type, record_count, content_hash
+        FROM dataset_content
+        WHERE dataset_name = ? AND data_version = ?
+        """,
+        (table.name, table.version),
+    ).fetchone()
+    if row is None:
+        raise ReleaseImportError(
+            f"Missing dataset JSONL for new version {table.name!r} {table.version!r}."
+        )
+    return _StagedDataset(
+        manifest=table,
+        schema=schema,
+        schema_bytes=schema_bytes,
+        schema_hash=hashlib.sha256(schema_bytes).hexdigest(),
+        record_count=row[2],
+        content_hash=row[3],
+    )
 
 
 def _stage_records(
@@ -289,6 +366,51 @@ def _content_hash(
     record_count: int,
 ) -> str:
     """Hash dataset metadata and records in stable typed-key order."""
+    digest = _content_digest(table, schema, record_count)
+
+    sql_table = _record_table(schema.key_type)
+    cursor = connection.execute(
+        f"SELECT record_key, record_json, published FROM {sql_table} "
+        "WHERE dataset_name = ? ORDER BY record_key",
+        (table.name,),
+    )
+    for key, record_json, published in cursor:
+        _update_record_hash(digest, key, record_json, published, schema.key_type)
+    return digest.hexdigest()
+
+
+def _stored_content_hash(
+    connection: sqlite3.Connection,
+    content_id: int,
+    dataset: _StagedDataset,
+) -> tuple[int, str]:
+    """Recompute a stored content digest for reuse integrity validation."""
+    digest = _content_digest(dataset.manifest, dataset.schema, dataset.record_count)
+    match dataset.schema.key_type:
+        case "integer":
+            table_name = "records_int"
+        case "string":
+            table_name = "records_str"
+    rows = connection.execute(
+        f"SELECT record_key, record_json, published FROM {table_name} "
+        "WHERE content_id = ? ORDER BY record_key",
+        (content_id,),
+    )
+    record_count = 0
+    for key, record_json, published in rows:
+        _update_record_hash(
+            digest, key, record_json, published, dataset.schema.key_type
+        )
+        record_count += 1
+    return record_count, digest.hexdigest()
+
+
+def _content_digest(
+    table: DatasetManifest,
+    schema: RecordSchema,
+    record_count: int,
+) -> _Digest:
+    """Create the common length-delimited digest prefix for dataset content."""
     digest = hashlib.sha256()
     for value in (
         table.name.encode(),
@@ -298,23 +420,25 @@ def _content_hash(
         record_count.to_bytes(8, "big"),
     ):
         _update_hash(digest, value)
+    return digest
 
-    sql_table = _record_table(schema.key_type)
-    cursor = connection.execute(
-        f"SELECT record_key, record_json, published FROM {sql_table} "
-        "WHERE dataset_name = ? ORDER BY record_key",
-        (table.name,),
-    )
-    for key, record_json, published in cursor:
-        if schema.key_type == "integer":
-            typed_key = b"i" + int(key).to_bytes(8, "big", signed=True)
-        else:
-            typed_key = b"s" + str(key).encode()
-        _update_hash(digest, typed_key)
-        _update_hash(digest, bytes(record_json))
-        publication = b"n" if published is None else bytes((published,))
-        _update_hash(digest, publication)
-    return digest.hexdigest()
+
+def _update_record_hash(
+    digest: _Digest,
+    key: int | str,
+    record_json: bytes,
+    published: int | None,
+    key_type: KeyType,
+) -> None:
+    """Add one typed key, encoded record, and publication value to a digest."""
+    if key_type == "integer":
+        typed_key = b"i" + int(key).to_bytes(8, "big", signed=True)
+    else:
+        typed_key = b"s" + str(key).encode()
+    _update_hash(digest, typed_key)
+    _update_hash(digest, bytes(record_json))
+    publication = b"n" if published is None else bytes((published,))
+    _update_hash(digest, publication)
 
 
 def _update_hash(digest: _Digest, value: bytes) -> None:
@@ -329,6 +453,8 @@ def _publish_release(
     manifest_bytes: bytes,
     manifest: ReleaseManifest,
     staged_datasets: list[_StagedDataset],
+    *,
+    activate_existing: bool,
 ) -> ImportSummary:
     """Insert a fully validated release and switch current in one transaction."""
     connection = database.connection
@@ -343,6 +469,8 @@ def _publish_release(
             (manifest.release_id,),
         ).fetchone()
         if existing_release is not None:
+            if activate_existing:
+                _reject_older_release(connection, current_release_id, manifest)
             _verify_existing_release(
                 connection,
                 manifest_bytes,
@@ -356,7 +484,15 @@ def _publish_release(
                 current_membership,
                 manifest.tables,
             )
-            connection.rollback()
+            if activate_existing and current_release_id != manifest.release_id:
+                connection.execute(
+                    "UPDATE database_settings SET current_release_id = ? "
+                    "WHERE singleton = 1",
+                    (manifest.release_id,),
+                )
+                connection.commit()
+            else:
+                connection.rollback()
             return result
 
         _reject_older_release(connection, current_release_id, manifest)
@@ -372,6 +508,8 @@ def _publish_release(
                     content_id,
                     dataset,
                 )
+            else:
+                _verify_content_integrity(connection, content_id, dataset)
             content_ids[dataset.manifest.name] = content_id
             _store_schema(connection, dataset)
 
@@ -449,6 +587,7 @@ def _verify_existing_release(
                 f"Retained release {release_id!r} is missing content for "
                 f"dataset {dataset.manifest.name!r}."
             )
+        _verify_content_integrity(connection, content_id, dataset)
         _verify_schema_content(connection, dataset)
         expected[dataset.manifest.name] = (
             dataset.manifest.version,
@@ -483,6 +622,10 @@ def _verify_schema_content(
     dataset: _StagedDataset,
 ) -> None:
     """Check schema hash reuse and compatibility with indexed dataset content."""
+    if hashlib.sha256(dataset.schema_bytes).hexdigest() != dataset.schema_hash:
+        raise ReleaseImportError(
+            f"Schema integrity check failed for dataset {dataset.manifest.name!r}."
+        )
     stored_schema = connection.execute(
         "SELECT schema_json FROM schemas WHERE schema_hash = ?",
         (dataset.schema_hash,),
@@ -520,7 +663,7 @@ def _existing_content_id(
 
     schema_rows = connection.execute(
         """
-        SELECT DISTINCT schemas.schema_json
+        SELECT DISTINCT schemas.schema_hash, schemas.schema_json
         FROM release_datasets
         JOIN schemas USING (schema_hash)
         WHERE release_datasets.content_id = ?
@@ -528,8 +671,13 @@ def _existing_content_id(
         (content_id,),
     )
     found_schema = False
-    for (schema_bytes,) in schema_rows:
+    for stored_schema_hash, schema_bytes in schema_rows:
         found_schema = True
+        if hashlib.sha256(bytes(schema_bytes)).hexdigest() != stored_schema_hash:
+            raise ReleaseImportError(
+                f"Stored schema for dataset {dataset.manifest.name!r} "
+                "failed its integrity check."
+            )
         try:
             existing_schema = parse_record_schema(bytes(schema_bytes))
         except SchemaError as error:
@@ -554,6 +702,20 @@ def _existing_content_id(
             "version already stored."
         )
     return int(content_id)
+
+
+def _verify_content_integrity(
+    connection: sqlite3.Connection,
+    content_id: int,
+    dataset: _StagedDataset,
+) -> None:
+    """Reject stored records whose count or digest no longer matches metadata."""
+    count, content_hash = _stored_content_hash(connection, content_id, dataset)
+    if count != dataset.record_count or content_hash != dataset.content_hash:
+        raise ReleaseImportError(
+            f"Stored content for dataset {dataset.manifest.name!r} version "
+            f"{dataset.manifest.version!r} failed its integrity check."
+        )
 
 
 def _insert_dataset_content(
