@@ -149,8 +149,14 @@ def test_sync_uses_database_tenant_and_reports_progress(
     assert quiet.stderr == ""
 
 
-def _write_release(root: Path) -> Path:
+def _write_release(
+    root: Path,
+    *,
+    release_id: str = "r1",
+    release_date: str = "2026-12-01T11:07:01Z",
+) -> Path:
     """Write a complete release with integer- and string-keyed datasets."""
+    build_number = int(release_id[1:])
     tables: dict[str, tuple[dict[str, object], list[dict[str, object]]]] = {
         "types": (
             {
@@ -158,7 +164,10 @@ def _write_release(root: Path) -> Path:
                 "x-sde-key": "id",
                 "properties": {"id": {"type": "integer"}},
             },
-            [{"id": 2, "name": "b"}, {"id": 1, "name": "a"}],
+            [
+                {"id": 2, "name": "b" if release_id == "r1" else f"{release_id}-b"},
+                {"id": 1, "name": "a" if release_id == "r1" else f"{release_id}-a"},
+            ],
         ),
         "names": (
             {
@@ -166,19 +175,21 @@ def _write_release(root: Path) -> Path:
                 "x-sde-key": "name",
                 "properties": {"name": {"type": "string"}},
             },
-            [{"name": "587"}],
+            [{"name": "587" if release_id == "r1" else f"{release_id}-587"}],
         ),
     }
-    release_dir = root / "r1"
+    release_dir = root / release_id
     (release_dir / "data").mkdir(parents=True)
     (release_dir / "schemas").mkdir()
     manifest_tables: dict[str, object] = {}
     for name, (schema, records) in tables.items():
         manifest_tables[name] = {
-            "version": f"{name}-v1",
+            "version": f"{name}-{release_id}",
             "jsonl": {
-                "url": f"https://example.test/r1/{name}.jsonl",
-                "recordSchemaUrl": f"https://example.test/r1/{name}.schema.json",
+                "url": f"https://example.test/{release_id}/{name}.jsonl",
+                "recordSchemaUrl": (
+                    f"https://example.test/{release_id}/{name}.schema.json"
+                ),
             },
         }
         (release_dir / "data" / f"{name}.jsonl").write_text(
@@ -189,12 +200,12 @@ def _write_release(root: Path) -> Path:
             json.dumps(schema), encoding="utf-8"
         )
     manifest = {
-        "release": "r1",
-        "buildNumber": 1,
-        "releaseDate": "2026-12-01T11:07:01Z",
+        "release": release_id,
+        "buildNumber": build_number,
+        "releaseDate": release_date,
         "tables": manifest_tables,
     }
-    (release_dir / "r1-manifest.json").write_text(
+    (release_dir / f"{release_id}-manifest.json").write_text(
         json.dumps(manifest), encoding="utf-8"
     )
     return release_dir
@@ -205,6 +216,25 @@ def populated_path(database_path: Path, tmp_path: Path) -> Path:
     """Return a test database containing one imported release."""
     with SdeDatabase.open(database_path) as database:
         database.import_release(_write_release(tmp_path / "releases"))
+    return database_path
+
+
+@pytest.fixture
+def history_path(database_path: Path, tmp_path: Path) -> Path:
+    """Return a database with three retained releases and r3 current."""
+    with SdeDatabase.open(database_path) as database:
+        for release_id, release_date in (
+            ("r1", "2026-12-01T11:07:01Z"),
+            ("r2", "2026-12-02T11:06:48Z"),
+            ("r3", "2026-12-03T11:06:48Z"),
+        ):
+            database.import_release(
+                _write_release(
+                    tmp_path / "releases",
+                    release_id=release_id,
+                    release_date=release_date,
+                )
+            )
     return database_path
 
 
@@ -392,6 +422,118 @@ def test_indent_formats_json_output(
 def test_json_commands_offer_indent(command: list[str]) -> None:
     """Every command that writes JSON exposes the --indent option."""
     result = runner.invoke(app, [*command, "--help"])
+
+    assert result.exit_code == 0, result.output
+    assert "--indent" in result.stdout
+
+
+def test_rollback_activates_selected_earlier_release(history_path: Path) -> None:
+    """Rollback activates an intact prior release and returns its result."""
+    result = runner.invoke(
+        app,
+        ["db", "rollback", "--db", str(history_path), "--release", "r1"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {
+        "previous_release_id": "r3",
+        "current_release_id": "r1",
+    }
+    with SdeDatabase.open(history_path) as database:
+        assert database.get_release().release_id == "r1"
+        assert len(database.list_releases()) == 3
+
+
+def test_rollback_reports_unknown_release(history_path: Path) -> None:
+    """Rollback of an unretained release is reported as a nonzero error."""
+    result = runner.invoke(
+        app,
+        ["db", "rollback", "--db", str(history_path), "--release", "missing"],
+    )
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "not retained" in result.stderr
+
+
+def test_retain_previews_by_default_without_changing_database(
+    history_path: Path,
+) -> None:
+    """The retention preview lists the inclusive window but leaves DB unchanged."""
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "retain",
+            "--db",
+            str(history_path),
+            "--current",
+            "r2",
+            "--oldest",
+            "r1",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {
+        "dry_run": True,
+        "previous_current_release_id": "r3",
+        "current_release_id": "r2",
+        "oldest_release_id": "r1",
+        "retained_release_ids": ["r2", "r1"],
+        "removed_release_ids": ["r3"],
+        "dataset_content_count": 2,
+        "schema_count": 0,
+    }
+    with SdeDatabase.open(history_path) as database:
+        assert database.get_release().release_id == "r3"
+        assert len(database.list_releases()) == 3
+
+
+def test_retain_apply_sets_current_and_deletes_outside_range(
+    history_path: Path,
+) -> None:
+    """--apply retains the inclusive range and makes --current active."""
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "retain",
+            "--db",
+            str(history_path),
+            "--current",
+            "r2",
+            "--oldest",
+            "r2",
+            "--apply",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.stdout)
+    assert payload["dry_run"] is False
+    assert payload["current_release_id"] == "r2"
+    assert payload["retained_release_ids"] == ["r2"]
+    assert payload["removed_release_ids"] == ["r3", "r1"]
+    assert payload["dataset_content_count"] == 4
+    with SdeDatabase.open(history_path) as database:
+        assert database.get_release().release_id == "r2"
+        assert [summary.release_id for summary in database.list_releases()] == ["r2"]
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [
+        ("rollback", ["--db", "unused", "--release", "r1"]),
+        (
+            "retain",
+            ["--db", "unused", "--current", "r2", "--oldest", "r1"],
+        ),
+    ],
+)
+def test_state_commands_offer_indent(name: str, arguments: list[str]) -> None:
+    """State-changing commands expose the shared JSON indentation option."""
+    result = runner.invoke(app, ["db", name, *arguments, "--help"])
 
     assert result.exit_code == 0, result.output
     assert "--indent" in result.stdout

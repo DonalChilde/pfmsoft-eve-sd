@@ -30,6 +30,8 @@ eve-sd db schema --db ./sde.db --dataset types [--release <id>]
 eve-sd db count --db ./sde.db --dataset types [--release <id>]
 eve-sd db get --db ./sde.db --dataset types --key 587 [--release <id>]
 eve-sd db records --db ./sde.db --dataset types [--limit 100] [--offset 0]
+eve-sd db rollback --db ./sde.db --release <id>
+eve-sd db retain --db ./sde.db --current <id> --oldest <id> [--apply]
 ```
 
 Commands write JSON to stdout and errors or download progress to stderr.
@@ -41,8 +43,11 @@ Query commands default to the current release; `--release` selects another
 retained release. `db get` parses `--key` using the dataset's key type and
 treats a missing record as an error. `db records` emits `[key, record]` pairs.
 `db freshness` reports differences as data and does not modify the database.
-Database rollback and retention commands are not implemented in the rewrite
-CLI yet; use the release-aware Python API below.
+`db rollback` activates an intact retained release without deleting history.
+`db retain` uses an inclusive release range and previews changes by default;
+pass `--apply` to make the selected release current and delete releases outside
+the range. Upstream retention may make removed historical snapshots impossible
+to recover.
 
 To embed the commands in another Typer application, import
 `pfmsoft.eve_sd.cli.app` and add it with `add_typer`. The host application is

@@ -190,6 +190,45 @@ def records(
         )
 
 
+@app.command()
+def rollback(
+    db: DatabaseOption,
+    release: Annotated[
+        str, typer.Option("--release", help="Earlier retained release to activate.")
+    ],
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Activate an intact earlier release without deleting history."""
+    with report_errors(), SdeDatabase.open(db) as database:
+        write_json(database.rollback(release=release), indent=indent)
+
+
+@app.command()
+def retain(
+    db: DatabaseOption,
+    current: Annotated[str, typer.Option("--current", help="Release to make current.")],
+    oldest: Annotated[
+        str, typer.Option("--oldest", help="Oldest release to retain, inclusive.")
+    ],
+    apply: Annotated[
+        bool,
+        typer.Option(
+            "--apply",
+            help="Apply retention. Without this option, only preview the changes.",
+        ),
+    ] = False,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Preview or apply an inclusive retained release range."""
+    with report_errors(), SdeDatabase.open(db) as database:
+        result = database.retain_release_range(
+            current=current,
+            oldest=oldest,
+            dry_run=not apply,
+        )
+        write_json(result, indent=indent)
+
+
 def _parse_key(
     database: SdeDatabase, *, dataset: str, key: str, release: str | None
 ) -> int | str:
