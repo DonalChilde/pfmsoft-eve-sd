@@ -8,10 +8,10 @@ from typing import Annotated
 
 from typer import Typer
 
-from pfmsoft.eve_sd import SDELoader
-from pfmsoft.eve_sd.exports.eve_types_table import export_eve_types_table
-from pfmsoft.eve_sd.exports.market_paths import export_market_paths
-from pfmsoft.eve_sd.logging_config import setup_logging
+from pfmsoft.eve_sd.old import SDELoader
+from pfmsoft.eve_sd.old.exports.eve_types_table import export_eve_types_table
+from pfmsoft.eve_sd.old.exports.market_paths import export_market_paths
+from pfmsoft.eve_sd.old.logging_config import setup_logging
 
 logger = logging.getLogger(__name__)
 log_dir = Path("~/tmp/logs/esd-export-script").expanduser()

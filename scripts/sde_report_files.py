@@ -7,7 +7,7 @@ from typing import Annotated
 import typer
 from pfmsoft.eve_snippets import json_io, save_text_file
 
-from pfmsoft.eve_sd.schema_inspection import (
+from pfmsoft.eve_sd.old.schema_inspection import (
     generate_markdown_report,
     get_json_schema_report,
     get_jsonl_schema_report,
