@@ -1,0 +1,166 @@
+"""Versioned SQLite storage foundation for the rewrite-era eve-sd API."""
+
+import sqlite3
+from importlib.resources import files
+from pathlib import Path
+from types import TracebackType
+from typing import Self
+
+from pfmsoft.eve_sd.errors import (
+    DatabaseError,
+    DatabaseFormatError,
+    TenantMismatchError,
+)
+
+DATABASE_VERSION = 1
+
+_SCHEMA_RESOURCE = "database_schema.sql"
+
+
+def load_database_schema() -> str:
+    """Load the packaged SQLite schema script as text."""
+    return (
+        files("pfmsoft.eve_sd").joinpath(_SCHEMA_RESOURCE).read_text(encoding="utf-8")
+    )
+
+
+class SdeDatabase:
+    """A connection to one tenant's rewrite-format SDE database."""
+
+    def __init__(self, path: Path, tenant: str, connection: sqlite3.Connection) -> None:
+        """Bind the database path, tenant, and open SQLite connection."""
+        self.path = path
+        self.tenant = tenant
+        self.connection = connection
+
+    @classmethod
+    def create(cls, path: Path, *, tenant: str) -> Self:
+        """Create a new empty database using the current format.
+
+        Args:
+            path: Destination database path.
+            tenant: Tenant this database will contain.
+
+        Returns:
+            An open database connection.
+
+        Raises:
+            FileExistsError: If the destination already exists.
+            ValueError: If tenant is empty.
+            DatabaseError: If database initialization fails.
+        """
+        if not tenant:
+            raise ValueError("tenant must be a non-empty string.")
+        database_path = path.expanduser()
+        connection: sqlite3.Connection | None = None
+        created_file = False
+        try:
+            with database_path.open("xb"):
+                created_file = True
+            connection = sqlite3.connect(database_path)
+            _enable_foreign_keys(connection)
+            with connection:
+                connection.executescript(
+                    f"BEGIN IMMEDIATE;\n{load_database_schema()}\n"
+                    f"PRAGMA user_version = {DATABASE_VERSION};"
+                )
+                connection.execute(
+                    """
+                    INSERT INTO database_settings
+                        (singleton, tenant, current_release_id)
+                    VALUES (1, ?, NULL)
+                    """,
+                    (tenant,),
+                )
+            return cls(database_path, tenant, connection)
+        except FileExistsError:
+            raise
+        except (OSError, sqlite3.Error) as error:
+            if connection is not None:
+                connection.close()
+            if created_file:
+                try:
+                    database_path.unlink()
+                except FileNotFoundError:
+                    pass
+            raise DatabaseError(
+                f"Could not create database at {database_path}: {error}"
+            ) from error
+
+    @classmethod
+    def open(cls, path: Path, *, tenant: str | None = None) -> Self:
+        """Open an existing rewrite-format database.
+
+        Args:
+            path: Existing database path.
+            tenant: Optional tenant expected in the database.
+
+        Returns:
+            An open database connection.
+
+        Raises:
+            DatabaseError: If the file cannot be opened as an eve-sd database.
+            DatabaseFormatError: If the format version is unsupported or invalid.
+            TenantMismatchError: If the requested tenant does not match.
+        """
+        database_path = path.expanduser()
+        if not database_path.is_file():
+            raise DatabaseError(f"Database does not exist: {database_path}")
+        connection: sqlite3.Connection | None = None
+        try:
+            connection = sqlite3.connect(
+                f"{database_path.resolve().as_uri()}?mode=rw",
+                uri=True,
+            )
+            _enable_foreign_keys(connection)
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            if version != DATABASE_VERSION:
+                raise DatabaseFormatError(
+                    f"Unsupported database format version {version}; "
+                    f"expected {DATABASE_VERSION}."
+                )
+            settings = connection.execute(
+                "SELECT tenant FROM database_settings WHERE singleton = 1"
+            ).fetchone()
+            if settings is None or not isinstance(settings[0], str):
+                raise DatabaseFormatError(
+                    "Database is missing its tenant settings row."
+                )
+            stored_tenant = settings[0]
+            if tenant is not None and tenant != stored_tenant:
+                raise TenantMismatchError(
+                    f"Database tenant is {stored_tenant!r}, not {tenant!r}."
+                )
+            return cls(database_path, stored_tenant, connection)
+        except DatabaseError:
+            if connection is not None:
+                connection.close()
+            raise
+        except (OSError, sqlite3.Error, IndexError, TypeError) as error:
+            if connection is not None:
+                connection.close()
+            raise DatabaseFormatError(
+                f"Could not read eve-sd database at {database_path}: {error}"
+            ) from error
+
+    def close(self) -> None:
+        """Close the database connection."""
+        self.connection.close()
+
+    def __enter__(self) -> Self:
+        """Return this open database as a context manager."""
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        """Close the database connection when leaving a context."""
+        self.close()
+
+
+def _enable_foreign_keys(connection: sqlite3.Connection) -> None:
+    """Enable SQLite foreign-key enforcement for this connection."""
+    connection.execute("PRAGMA foreign_keys = ON")
