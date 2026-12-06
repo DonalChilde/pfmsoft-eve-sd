@@ -176,12 +176,6 @@ class SdeClient:
         """
         manifest_bytes, manifest = self._fetch_release_manifest(release)
         _validate_path_component(manifest.release_id, "release ID")
-        if release != LATEST and release != manifest.release_id:
-            raise ManifestError(
-                f"Requested release {release!r}, but the manifest identifies "
-                f"{manifest.release_id!r}."
-            )
-
         root = output_root.expanduser()
         if root.exists() and not root.is_dir():
             raise NotADirectoryError(f"Output root is not a directory: {root}")
@@ -293,14 +287,20 @@ class SdeClient:
         """Fetch and validate one manifest, retaining its original bytes.
 
         ``latest`` resolves through the service's latest-manifest endpoint;
-        every other selector is URL-quoted and treated as a release ID.
+        every other selector is URL-quoted and must match the manifest's ID.
         """
         if not release:
             raise ValueError("release must be a non-empty string.")
         path_segment = LATEST if release == LATEST else quote(release, safe="")
         url = f"{self._tenant_release_url}{path_segment}/"
         content = self._get_bytes(url, label=f"release {release!r} manifest")
-        return content, parse_release_manifest(content)
+        manifest = parse_release_manifest(content)
+        if release != LATEST and release != manifest.release_id:
+            raise ManifestError(
+                f"Requested release {release!r}, but the manifest identifies "
+                f"{manifest.release_id!r}."
+            )
+        return content, manifest
 
     def _get_bytes(self, url: str, *, label: str) -> bytes:
         """Fetch one complete metadata response with retryable failures.

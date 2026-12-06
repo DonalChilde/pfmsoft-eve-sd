@@ -249,8 +249,8 @@ def test_retain_release_range_rejects_corrupt_current_target(
         for release in (first, second, third):
             database.import_release(release)
         database.connection.execute(
-            "UPDATE records_int SET record_json = ?",
-            (b'{"id":2,"published":true}',),
+            "UPDATE releases SET manifest_json = ? WHERE release_id = ?",
+            (b"{}", "20261202T110648Z"),
         )
         database.connection.commit()
 

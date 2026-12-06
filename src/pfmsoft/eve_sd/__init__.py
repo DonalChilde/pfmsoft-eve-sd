@@ -34,7 +34,6 @@ from pfmsoft.eve_sd.errors import (
     SchemaError,
     SdeError,
     TenantMismatchError,
-    UpstreamInconsistencyError,
 )
 from pfmsoft.eve_sd.metadata import parse_record_schema, parse_release_manifest
 from pfmsoft.eve_sd.models import (
@@ -88,7 +87,6 @@ __all__ = [
     "SdeError",
     "TenantSummary",
     "TenantMismatchError",
-    "UpstreamInconsistencyError",
     "parse_record_schema",
     "parse_release_manifest",
 ]

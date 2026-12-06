@@ -10,7 +10,6 @@ from pfmsoft.eve_sd import SdeDatabase
 from pfmsoft.eve_sd.errors import (
     IncompatibleSchemaError,
     ReleaseImportError,
-    UpstreamInconsistencyError,
 )
 
 INTEGER_SCHEMA = {
@@ -216,10 +215,10 @@ def test_import_reuses_identical_content_and_is_idempotent(tmp_path: Path) -> No
         ).fetchone() == ("20261202T110648Z",)
 
 
-def test_same_dataset_version_with_different_content_is_rejected(
+def test_same_dataset_version_reuses_stored_content(
     tmp_path: Path,
 ) -> None:
-    """Different content under a reused dataset version leaves current unchanged."""
+    """The manifest version, not incoming record bytes or count, controls reuse."""
     first = _write_release(
         tmp_path,
         release_id="20261201T110701Z",
@@ -230,21 +229,17 @@ def test_same_dataset_version_with_different_content_is_rejected(
         tmp_path,
         release_id="20261202T110648Z",
         release_date="2026-12-02T11:06:48Z",
-        records=[{"id": 2, "published": True}],
+        records=[{"id": 2, "published": True}, {"id": 3, "published": True}],
     )
 
     with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
         database.import_release(first)
 
-        with pytest.raises(UpstreamInconsistencyError):
-            database.import_release(second)
+        result = database.import_release(second)
 
-        assert database.connection.execute(
-            "SELECT current_release_id FROM database_settings"
-        ).fetchone() == ("20261201T110701Z",)
-        assert database.connection.execute(
-            "SELECT COUNT(*) FROM releases"
-        ).fetchone() == (1,)
+        assert result.reused == ("types",)
+        assert database.get_records("types") == [(1, {"id": 1, "published": True})]
+        assert database.import_release(second).reused == ("types",)
 
 
 def test_compatible_schema_change_reuses_dataset_content(tmp_path: Path) -> None:

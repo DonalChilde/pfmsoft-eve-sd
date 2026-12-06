@@ -1,4 +1,4 @@
--- Version 1 stores release snapshots separately from reusable dataset content.
+-- Version 2 stores release snapshots separately from reusable dataset content.
 -- One database is bound to one tenant; database_settings is its singleton.
 CREATE TABLE releases (
     release_id    TEXT PRIMARY KEY,
@@ -21,7 +21,6 @@ CREATE TABLE dataset_content (
     key_field     TEXT NOT NULL,
     key_type      TEXT NOT NULL CHECK (key_type IN ('integer', 'string')),
     record_count  INTEGER NOT NULL CHECK (record_count >= 0),
-    content_hash  TEXT NOT NULL,
     UNIQUE (dataset_name, data_version),
     UNIQUE (content_id, dataset_name),
     UNIQUE (content_id, key_type)

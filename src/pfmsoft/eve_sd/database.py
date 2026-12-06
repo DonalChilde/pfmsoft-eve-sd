@@ -36,7 +36,7 @@ from pfmsoft.eve_sd.models import (
 if TYPE_CHECKING:
     from pfmsoft.eve_sd.client import SdeClient
 
-DATABASE_VERSION = 1
+DATABASE_VERSION = 2
 """SQLite ``user_version`` required by this database implementation."""
 
 _SCHEMA_RESOURCE = "database_schema.sql"
@@ -186,6 +186,9 @@ class SdeDatabase:
     def import_release(self, directory: Path) -> ImportSummary:
         """Validate and atomically import a complete downloaded release.
 
+        The download does not identify its tenant. Callers must ensure that it
+        was obtained for this database's tenant before importing it.
+
         Args:
             directory: Directory containing the release manifest, JSONL files,
                 and record schemas.
@@ -197,8 +200,6 @@ class SdeDatabase:
         Raises:
             ReleaseImportError: If the release is incomplete, invalid, or older
                 than the active snapshot.
-            UpstreamInconsistencyError: If a dataset version conflicts with
-                content already stored in the database.
             IncompatibleSchemaError: If a schema change conflicts with indexes
                 for reused dataset content.
             DatabaseError: If publishing the validated release fails.
@@ -212,6 +213,9 @@ class SdeDatabase:
         progress: Callable[[DownloadProgress], None] | None = None,
     ) -> ImportSummary:
         """Incrementally synchronize the latest release for this database.
+
+        If content selected for reuse is removed during sync, the operation
+        fails without publishing the release. Retry to download the missing data.
 
         Args:
             client: HTTP client configured for the database tenant.
@@ -371,7 +375,8 @@ class SdeDatabase:
         """Get one record using the dataset's declared key type.
 
         ``None`` selects the current release. A missing key returns ``None``;
-        a key whose Python type does not match the dataset schema raises
+        a key whose Python type does not match the dataset schema or whose
+        integer value is outside SQLite's signed 64-bit range raises
         :class:`InvalidRecordKeyError`.
 
         Args:
@@ -386,7 +391,8 @@ class SdeDatabase:
             ReleaseNotFoundError: If no current release exists or the selected
                 release is not retained.
             DatasetNotFoundError: If the dataset is absent from the snapshot.
-            InvalidRecordKeyError: If ``key`` does not match the schema type.
+            InvalidRecordKeyError: If ``key`` has the wrong type or is outside
+                SQLite's signed 64-bit integer range.
             ReleaseIntegrityError: If stored record or metadata is corrupt.
         """
         return queries.get_record(self, dataset, key, release=release)
@@ -438,8 +444,9 @@ class SdeDatabase:
 
         ``None`` selects the current release. Keys are sorted using SQLite's
         ordering for the schema-declared integer or string key. ``limit`` must
-        be positive and ``offset`` non-negative. Filtering is applied before
-        pagination and requires the selected schema to declare ``published``.
+        be positive and ``offset`` non-negative; both must fit in SQLite's
+        signed 64-bit integer range. Filtering is applied before pagination and
+        requires the selected schema to declare ``published``.
 
         Args:
             dataset: Dataset name.
@@ -470,11 +477,11 @@ class SdeDatabase:
         )
 
     def rollback(self, *, release: str) -> RollbackResult:
-        """Atomically activate an intact earlier retained release.
+        """Atomically activate an earlier retained release.
 
         Rollback changes the current-release pointer but preserves all
-        retained history. The target is integrity-checked and cannot be newer
-        than the active release.
+        retained history. The target's metadata is checked, but its records
+        are not revalidated. It cannot be newer than the active release.
 
         Args:
             release: Earlier retained release ID to activate.
@@ -485,7 +492,7 @@ class SdeDatabase:
         Raises:
             ReleaseNotFoundError: If ``release`` is not retained.
             RollbackError: If no current release exists or the target is newer.
-            ReleaseIntegrityError: If the current or target snapshot is corrupt.
+            ReleaseIntegrityError: If current or target metadata is corrupt.
         """
         return rollback.rollback_database(self, release=release)
 
@@ -514,7 +521,7 @@ class SdeDatabase:
         Raises:
             ValueError: If bounds are empty, invalid, or out of order.
             ReleaseNotFoundError: If either boundary is not retained.
-            ReleaseIntegrityError: If the target current release is corrupt.
+            ReleaseIntegrityError: If target current release metadata is corrupt.
         """
         return history.retain_release_range(
             self,

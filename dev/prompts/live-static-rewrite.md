@@ -103,10 +103,9 @@ The logical model is:
 - **Release**: tenant, release ID, build number, release date, and the complete
   original release metadata/manifest. Release IDs are unique within a tenant.
 - **Dataset content**: dataset name, upstream data version, key metadata, and
-  its records. Identical `(tenant, dataset, data version)` content is reused
-  across releases; do not duplicate records for unchanged data. If a
-  `(dataset, data version)` is encountered with different content, fail
-  explicitly as an upstream inconsistency; never replace the stored content.
+  its records. The manifest version is authoritative: reuse stored
+  `(tenant, dataset, data version)` content without comparing records, and
+  import records for a new version.
 - **Schema**: the full JSON schema, identified by content independently of the
   dataset data version. A release/dataset association references both the
   data content and the schema applicable to that release.
@@ -177,7 +176,7 @@ to the active retained release; it is `NULL` in an empty DB.
 
 ```sql
 PRAGMA foreign_keys = ON;
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 CREATE TABLE releases (
     release_id    TEXT PRIMARY KEY,
@@ -200,7 +199,6 @@ CREATE TABLE dataset_content (
     key_field     TEXT NOT NULL,
     key_type      TEXT NOT NULL CHECK (key_type IN ('integer', 'string')),
     record_count  INTEGER NOT NULL CHECK (record_count >= 0),
-    content_hash  TEXT NOT NULL,
     UNIQUE (dataset_name, data_version),
     UNIQUE (content_id, dataset_name),
     UNIQUE (content_id, key_type)
@@ -252,15 +250,11 @@ CREATE INDEX release_datasets_schema ON release_datasets (schema_hash);
 - Store the original manifest and schema JSON bytes. Identify a schema by the
   SHA-256 hex digest of its bytes and verify byte equality before reusing a
   matching hash. Equivalent JSON with different bytes may be stored separately.
-- Store a SHA-256 digest of the manifest bytes and a SHA-256 integrity digest
-  for each dataset content at import. Define the latter over a deterministic,
-  length-delimited encoding of dataset name, version, key metadata, count, and
-  every `(typed key, record bytes, published value)` in key order. Rollback
-  recomputes these digests and schema hashes, verifies manifest membership,
-  metadata, record counts and key declarations, and rejects inconsistencies
-  before switching current. Verify retained content before reusing it for sync.
-  These checks detect accidental damage; they are not authentication against
-  a party that can modify both the stored data and its digest.
+- Store a SHA-256 digest of the manifest bytes. Rollback checks the manifest
+  and schema hashes, membership, metadata, and key declarations before
+  switching current. Do not calculate dataset record hashes or check stored
+  record integrity during reuse or rollback. The remaining metadata checks
+  detect accidental damage, not deliberate modification.
 - Store each full record as msgspec-encoded JSON bytes. The two record tables'
   composite foreign keys enforce agreement with the content's key type; their
   primary keys enforce unique keys within a dataset version. `published` is
@@ -271,7 +265,7 @@ CREATE INDEX release_datasets_schema ON release_datasets (schema_hash);
   relies on, including that the schema's `x-sde-key` and key type agree with
   `dataset_content` and whether/how `published` is indexed; it does not
   validate complete records against the JSON Schema. It also checks that table
-  membership and record counts match the imported snapshot.
+  membership matches the imported snapshot.
 - With this schema, a changed key field or type, or a changed `published`
   declaration, for an existing dataset/data version is rejected explicitly.
   Supporting multiple index interpretations for the same content would require
@@ -344,12 +338,11 @@ Contract details:
   added, changed, reused, and removed dataset names. Re-importing an identical
   release is a no-op. Syncing an already retained remote latest switches
   current to it when necessary; otherwise it is a no-op. Conflicting metadata
-  for an existing release or different content for an existing dataset/data
-  version is an error. An incompatible schema change for reused content is
-  also an error. Report the dataset, affected release/data version, and reason
-  in the exception and logs; the CLI diagnostic must recommend reinitializing
-  the database from a complete download of the target release. A manifest is
-  the authority for removed datasets.
+  for an existing release is an error. An incompatible schema change for
+  reused content is also an error. Report the dataset, affected release/data
+  version, and reason in the exception and logs; the CLI diagnostic must
+  recommend reinitializing the database from a complete download of the target
+  release. A manifest is the authority for removed datasets.
 - `freshness()` compares the local current manifest to a freshly fetched
   remote manifest without importing data. Report local/remote release IDs and
   builds and per-dataset `added`, `removed`, `changed`, or `unchanged` based
@@ -411,8 +404,8 @@ stdout so callers can redirect them to files.
    README, in-app documentation, dependencies, and migration/rebuild guidance.
    Preserve only functionality consistent with the new scope.
 5. Use mocked HTTP and small fixtures to cover: same-build distinct releases;
-   unchanged versus changed data; reject different content for the same
-   dataset/version; compatible schema-only changes and rejected incompatible
+   unchanged versus changed data; reuse the same dataset/version without
+   comparing records; compatible schema-only changes and rejected incompatible
    key or `published` changes for reused content; added and removed datasets;
    string/integer keys; schema-absent publication indexing to NULL,
    true/false indexing when declared, and errors for missing or non-boolean

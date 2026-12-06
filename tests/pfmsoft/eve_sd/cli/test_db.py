@@ -90,6 +90,9 @@ def test_import_passes_source_directory_and_emits_summary(
     assert result.exit_code == 0, result.output
     assert received == [source]
     assert json.loads(result.stdout) == SUMMARY_JSON
+    assert "Warning:" in result.stderr
+    assert "tenant cannot be verified" in result.stderr
+    assert "test" in result.stderr
 
 
 def test_import_reports_missing_database(tmp_path: Path) -> None:
@@ -314,6 +317,34 @@ def test_get_reports_missing_or_invalid_records(
     assert result.exit_code == 1
     assert result.stdout == ""
     assert message in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("command", "option"),
+    [("get", "--key"), ("records", "--limit"), ("records", "--offset")],
+)
+def test_query_reports_oversized_integers(
+    populated_path: Path, command: str, option: str
+) -> None:
+    """Out-of-range SQLite integers are reported as user errors."""
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            command,
+            "--db",
+            str(populated_path),
+            "--dataset",
+            "types",
+            option,
+            str(2**63),
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "Error:" in result.stderr
+    assert "SQLite" in result.stderr
 
 
 def test_query_reports_unknown_release(populated_path: Path) -> None:

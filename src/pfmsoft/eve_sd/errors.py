@@ -31,10 +31,6 @@ class ReleaseImportError(SdeError):
     """A downloaded release is incomplete or invalid for import."""
 
 
-class UpstreamInconsistencyError(ReleaseImportError):
-    """A dataset version conflicts with content already stored locally."""
-
-
 class IncompatibleSchemaError(ReleaseImportError):
     """A schema change conflicts with indexes for reused dataset content."""
 
@@ -56,7 +52,7 @@ class DatasetNotFoundError(DatabaseError):
 
 
 class InvalidRecordKeyError(DatabaseError):
-    """A record key does not match the dataset's declared key type."""
+    """A record key has the wrong type or is outside SQLite's integer range."""
 
 
 class RollbackError(DatabaseError):

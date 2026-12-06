@@ -55,7 +55,7 @@ def retain_release_range(
         ValueError: If a selector is empty, the dry-run flag is invalid, or the
             range is reversed.
         ReleaseNotFoundError: If either boundary is not retained.
-        ReleaseIntegrityError: If the target current release is damaged.
+        ReleaseIntegrityError: If target current release metadata is damaged.
         DatabaseError: If database metadata is invalid or the transaction fails.
     """
     if not isinstance(current, str) or not current:

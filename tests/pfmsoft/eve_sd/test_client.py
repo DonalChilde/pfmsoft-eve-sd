@@ -10,7 +10,7 @@ import pytest
 from httpx2 import Client, MockTransport, Request, Response
 
 from pfmsoft.eve_sd import SdeClient, SdeDatabase
-from pfmsoft.eve_sd.errors import DownloadError, RemoteError
+from pfmsoft.eve_sd.errors import DownloadError, ManifestError, RemoteError
 from pfmsoft.eve_sd.settings import (
     DEFAULT_TENANT,
     RELEASE_URL,
@@ -125,6 +125,36 @@ def test_list_tenants_and_releases() -> None:
     assert tenants[0].tenant_url.endswith("/tranquility/")
     assert releases[0].release_id == "release-1"
     assert releases[0].release_url.endswith("/release-1/")
+
+
+def test_get_release_checks_explicit_manifest_identity() -> None:
+    """Explicit selectors must match the manifest; latest may resolve to any ID."""
+    with _client(lambda _request: Response(200, json=MANIFEST)) as sde:
+        assert sde.get_release("release-1").release_id == "release-1"
+        assert sde.get_release("latest").release_id == "release-1"
+        with pytest.raises(ManifestError, match="requested.*release-1"):
+            sde.get_release("requested")
+
+
+def test_download_rejects_mismatched_manifest_before_creating_output(
+    tmp_path: Path,
+) -> None:
+    """An explicit release mismatch fails before downloading assets."""
+    requested: list[str] = []
+
+    def handler(request: Request) -> Response:
+        requested.append(request.url.path)
+        return Response(200, json=MANIFEST)
+
+    output_root = tmp_path / "downloads"
+    with (
+        _client(handler) as sde,
+        pytest.raises(ManifestError, match="requested.*release-1"),
+    ):
+        sde.download_release(output_root, release="requested")
+
+    assert requested == ["/tranquility/requested/"]
+    assert not output_root.exists()
 
 
 def test_download_two_explicitly_selected_releases(tmp_path: Path) -> None:

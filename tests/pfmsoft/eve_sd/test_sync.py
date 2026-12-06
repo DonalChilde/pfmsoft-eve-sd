@@ -1,13 +1,15 @@
 """Tests for incremental synchronization with the remote SDE service."""
 
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
 from httpx2 import Client, MockTransport, Request, Response
 
-from pfmsoft.eve_sd import SdeClient, SdeDatabase
+from pfmsoft.eve_sd import SdeClient, SdeDatabase, importer
 from pfmsoft.eve_sd.errors import ReleaseImportError, TenantMismatchError
+from pfmsoft.eve_sd.models import DatasetManifest, RecordSchema
 
 SCHEMA = {
     "type": "object",
@@ -73,6 +75,83 @@ def _client(
         max_concurrency=1,
         max_retries=0,
     )
+
+
+@pytest.mark.parametrize("records", [[{"id": 1, "published": True}], []])
+@pytest.mark.parametrize("prune_before_read", [True, False])
+def test_sync_fails_if_reused_content_is_pruned_before_publication(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    records: list[dict[str, object]],
+    prune_before_read: bool,
+) -> None:
+    """Concurrent pruning cannot publish a snapshot without its reused records."""
+    first, first_assets = _release(
+        "r1", "2026-12-01T00:00:00Z", {"types": ("v1", records)}
+    )
+    second, second_assets = _release(
+        "r2", "2026-12-02T00:00:00Z", {"types": ("v2", records)}
+    )
+    third, third_assets = _release(
+        "r3",
+        "2026-12-03T00:00:00Z",
+        {
+            "added": ("v1", [{"id": 2, "published": False}]),
+            "types": ("v1", records),
+        },
+    )
+    latest = {"latest": first}
+    requested: list[str] = []
+    path = tmp_path / "sde.db"
+
+    with (
+        SdeDatabase.create(path, tenant="tranquility") as database,
+        _client(
+            latest, first_assets | second_assets | third_assets, requested
+        ) as client,
+    ):
+        database.sync(client)
+        latest["latest"] = second
+        database.sync(client)
+        latest["latest"] = third
+        original = importer._stored_dataset
+
+        def prune_after_staging(
+            connection: sqlite3.Connection,
+            table: DatasetManifest,
+            schema: RecordSchema,
+            schema_bytes: bytes,
+        ) -> importer._StagedDataset:
+            if prune_before_read:
+                with SdeDatabase.open(path) as other:
+                    other.retain_release_range(current="r2", oldest="r2", dry_run=False)
+            staged = original(connection, table, schema, schema_bytes)
+            if not prune_before_read:
+                with SdeDatabase.open(path) as other:
+                    other.retain_release_range(current="r2", oldest="r2", dry_run=False)
+            return staged
+
+        with monkeypatch.context() as patcher:
+            patcher.setattr(importer, "_stored_dataset", prune_after_staging)
+            with pytest.raises(ReleaseImportError, match="(?i)retry"):
+                database.sync(client)
+
+        assert database.get_release().release_id == "r2"
+        assert [release.release_id for release in database.list_releases()] == ["r2"]
+        assert [dataset.name for dataset in database.list_datasets()] == ["types"]
+        assert database.connection.execute(
+            "SELECT COUNT(*) FROM dataset_content WHERE dataset_name = 'added'"
+        ).fetchone() == (0,)
+        assert database.get_records("types") == [
+            (record["id"], record) for record in records
+        ]
+
+        requested.clear()
+        assert database.sync(client).release_id == "r3"
+        assert "/r3/types.jsonl" in requested
+        assert database.get_records("types") == [
+            (record["id"], record) for record in records
+        ]
 
 
 def test_sync_downloads_only_new_versions_and_all_schemas(tmp_path: Path) -> None:
@@ -145,7 +224,7 @@ def test_sync_downloads_only_new_versions_and_all_schemas(tmp_path: Path) -> Non
                 """,
                 """
                 SELECT dc.dataset_name, dc.data_version, dc.key_field, dc.key_type,
-                       dc.record_count, dc.content_hash, rd.schema_hash
+                       dc.record_count, rd.schema_hash
                 FROM release_datasets AS rd
                 JOIN dataset_content AS dc ON dc.content_id = rd.content_id
                 WHERE rd.release_id = ? ORDER BY dc.dataset_name
@@ -253,10 +332,10 @@ def test_failed_sync_keeps_previous_release_current(tmp_path: Path) -> None:
         ).fetchone() == (1,)
 
 
-def test_sync_rejects_corrupt_stored_content_before_reusing(
+def test_sync_reuses_stored_content_without_record_integrity_check(
     tmp_path: Path,
 ) -> None:
-    """A matching stored version is integrity-checked without redownloading."""
+    """A matching stored version is reused without reading or hashing records."""
     first_manifest, first_assets = _release(
         "20261201T110701Z",
         "2026-12-01T11:07:01Z",
@@ -283,13 +362,13 @@ def test_sync_rejects_corrupt_stored_content_before_reusing(
         latest["latest"] = second_manifest
         requested.clear()
 
-        with pytest.raises(ReleaseImportError, match="integrity check"):
-            database.sync(client)
+        result = database.sync(client)
 
+        assert result.reused == ("types",)
         assert not any(path.endswith(".jsonl") for path in requested)
         assert database.connection.execute(
             "SELECT current_release_id FROM database_settings"
-        ).fetchone() == ("20261201T110701Z",)
+        ).fetchone() == ("20261202T110648Z",)
 
 
 def test_sync_rejects_a_client_for_another_tenant(tmp_path: Path) -> None:

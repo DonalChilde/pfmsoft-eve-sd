@@ -79,6 +79,16 @@ def test_open_rejects_unsupported_database_version(tmp_path: Path) -> None:
         SdeDatabase.open(path)
 
 
+def test_open_rejects_previous_rewrite_format(tmp_path: Path) -> None:
+    """Databases created before the dataset hash removal must be rebuilt."""
+    path = tmp_path / "previous.db"
+    with sqlite3.connect(path) as connection:
+        connection.execute("PRAGMA user_version = 1")
+
+    with pytest.raises(DatabaseFormatError, match="Unsupported database format"):
+        SdeDatabase.open(path)
+
+
 def test_database_contains_rewrite_tables(tmp_path: Path) -> None:
     """The initial database format creates the core release tables."""
     path = tmp_path / "sde.db"

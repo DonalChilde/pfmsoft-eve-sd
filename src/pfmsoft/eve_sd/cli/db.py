@@ -70,9 +70,15 @@ def import_release(
 
     The database must already exist, and ``--from`` must point to a complete
     release download. Validation and publication are atomic; stdout contains
-    the dataset change summary.
+    the dataset change summary. The download's tenant cannot be verified;
+    a warning is emitted on stderr before importing.
     """
     with report_errors(), SdeDatabase.open(db) as database:
+        typer.echo(
+            "Warning: The download's tenant cannot be verified. "
+            f"Ensure it matches the database tenant {database.tenant!r}.",
+            err=True,
+        )
         write_json(database.import_release(source), indent=indent)
 
 
@@ -214,7 +220,8 @@ def records(
     """List a page of records as ordered ``[key, record]`` pairs.
 
     Keys are sorted by SQLite according to their declared integer or string
-    type. ``limit`` must be positive and ``offset`` non-negative.
+    type. ``limit`` must be positive and ``offset`` non-negative; both must
+    fit in SQLite's signed 64-bit integer range.
     """
     with report_errors(), SdeDatabase.open(db) as database:
         write_json(

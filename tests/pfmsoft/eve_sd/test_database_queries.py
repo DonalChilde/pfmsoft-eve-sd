@@ -185,6 +185,47 @@ def test_release_aware_queries_preserve_key_types_and_provenance(
             database.get_paged_records("types", offset=-1)
 
 
+def test_query_integer_bounds_match_sqlite(tmp_path: Path) -> None:
+    """Query parameters accept SQLite's boundaries and reject larger integers."""
+    minimum = -(2**63)
+    maximum = 2**63 - 1
+    release = _write_release(
+        tmp_path,
+        release_id="20261201T110701Z",
+        release_date="2026-12-01T11:07:01Z",
+        tables=_release_tables(
+            types_version="types-v1",
+            types_records=[
+                {"id": minimum, "published": True},
+                {"id": maximum, "published": False},
+            ],
+        ),
+    )
+
+    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.import_release(release)
+
+        assert database.get_record("types", minimum) == {
+            "id": minimum,
+            "published": True,
+        }
+        assert database.get_record("types", maximum) == {
+            "id": maximum,
+            "published": False,
+        }
+        for key in (minimum - 1, maximum + 1):
+            with pytest.raises(InvalidRecordKeyError, match="SQLite"):
+                database.get_record("types", key)
+        assert database.get_record("names", str(maximum + 1)) is None
+
+        assert len(database.get_paged_records("types", limit=maximum)) == 2
+        assert database.get_paged_records("types", offset=maximum) == []
+        with pytest.raises(ValueError, match="limit"):
+            database.get_paged_records("types", limit=maximum + 1)
+        with pytest.raises(ValueError, match="offset"):
+            database.get_paged_records("types", offset=maximum + 1)
+
+
 def test_get_records_returns_all_records_for_selected_release(tmp_path: Path) -> None:
     """Whole-dataset queries are ordered and are not limited to one page."""
     records: list[dict[str, object]] = [
@@ -441,10 +482,10 @@ def test_rollback_rejects_unknown_newer_and_corrupt_targets_atomically(
         assert database.get_release().release_id == "20261201T110701Z"
 
 
-def test_rollback_rejects_corrupt_target_without_changing_current(
+def test_rollback_does_not_check_stored_record_integrity(
     tmp_path: Path,
 ) -> None:
-    """Corrupt record content prevents activation of an older snapshot."""
+    """Rollback checks metadata without hashing stored record content."""
     first = _write_release(
         tmp_path,
         release_id="20261201T110701Z",
@@ -479,9 +520,8 @@ def test_rollback_rejects_corrupt_target_without_changing_current(
         )
         database.connection.commit()
 
-        with pytest.raises(ReleaseIntegrityError, match="integrity"):
-            database.rollback(release="20261201T110701Z")
-        assert database.get_release().release_id == "20261202T110648Z"
+        database.rollback(release="20261201T110701Z")
+        assert database.get_release().release_id == "20261201T110701Z"
 
 
 @pytest.mark.parametrize(

@@ -5,8 +5,9 @@
 It discovers releases, downloads JSONL datasets and their schemas, and stores
 queryable release snapshots in SQLite.
 
-The current implementation uses a new database format. Databases created by
-earlier versions must be rebuilt from the SDE.
+The current implementation uses database format 2. Databases created by
+earlier versions, including rewrite-format databases, must be rebuilt from the
+SDE.
 
 ## Installation
 
@@ -76,7 +77,9 @@ downloads/RELEASE_ID/
 The output root and missing parent directories are created as needed. A
 release is staged before publication, and an existing release directory is
 never overwritten. Import reads the complete directory without contacting the
-service and atomically publishes the validated release.
+service and atomically publishes the validated release. A download does not
+identify its tenant, so import cannot verify it: ensure the download uses the
+same tenant as the database. The CLI warns on stderr before importing.
 
 ### Query data
 
@@ -164,6 +167,9 @@ with SdeClient() as client:
 To download and import separately, call `client.download_release(Path("./downloads"))`
 and pass the returned path to `db.import_release(...)`. Both download and sync
 accept an optional `progress` callback receiving `DownloadProgress` events.
+The caller must ensure a downloaded release belongs to the database's tenant;
+offline import cannot verify this. If concurrent retention removes data selected
+for reuse during sync, retry the failed sync to download the missing data.
 An injected HTTP client remains caller-owned; eve-sd sets its User-Agent per
 request without changing the injected client's default headers.
 
@@ -172,9 +178,10 @@ to limit the number of records returned. Both return ordered `(key, record)`
 pairs and accept `published=True` or `published=False` to filter before
 pagination. The default, `published=None`, includes all records. Filtering
 raises `ValueError` if the selected release's dataset schema does not declare
-`published`. `get_release`, `list_datasets`, `get_schema`, `count`, `get_record`,
-`get_records`, and `get_paged_records` accept a `release=` ID for historical
-queries. `get_release`
+`published`. Integer record keys and pagination values must fit SQLite's
+signed 64-bit integer range. `get_release`, `list_datasets`, `get_schema`,
+`count`, `get_record`, `get_records`, and `get_paged_records` accept a
+`release=` ID for historical queries. `get_release`
 returns a `ReleaseManifest` whose `raw` field preserves the complete upstream
 manifest. For history operations, `db.rollback(release=...)` preserves retained
 releases, and `db.retain_release_range(current=..., oldest=...)` previews by
@@ -183,7 +190,8 @@ default; pass `dry_run=False` to apply.
 ### Storage and validation
 
 Release snapshots reference dataset content by dataset and upstream data
-version. Unchanged content is reused across releases; schemas are stored
+version. The upstream version is authoritative: already-stored content is
+reused without comparing or integrity-checking its records. Schemas are stored
 separately because a data version does not identify a schema. Import and sync
 validate the manifest, required files, schema fields used for indexing, and
 record keys before publishing. They do not perform full JSON Schema validation.

@@ -39,6 +39,9 @@ from pfmsoft.eve_sd.release_dates import parse_release_date
 if TYPE_CHECKING:
     from pfmsoft.eve_sd.database import SdeDatabase
 
+_SQLITE_INT_MIN = -(2**63)
+_SQLITE_INT_MAX = 2**63 - 1
+
 
 def list_releases(database: SdeDatabase) -> list[ReleaseSummary]:
     """Return locally retained releases ordered newest first."""
@@ -233,10 +236,18 @@ def get_paged_records(
     published: bool | None = None,
 ) -> list[tuple[int | str, dict[str, object]]]:
     """Return an ordered page of matching typed-key records."""
-    if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
-        raise ValueError("limit must be a positive integer.")
-    if not isinstance(offset, int) or isinstance(offset, bool) or offset < 0:
-        raise ValueError("offset must be a non-negative integer.")
+    if (
+        not isinstance(limit, int)
+        or isinstance(limit, bool)
+        or not 1 <= limit <= _SQLITE_INT_MAX
+    ):
+        raise ValueError("limit must be a positive integer within SQLite's range.")
+    if (
+        not isinstance(offset, int)
+        or isinstance(offset, bool)
+        or not 0 <= offset <= _SQLITE_INT_MAX
+    ):
+        raise ValueError("offset must be a non-negative integer within SQLite's range.")
 
     return _read_records(
         database,
@@ -442,10 +453,12 @@ def _record_table(key_type: KeyType) -> str:
 
 
 def _validate_query_key(key: int | str, key_type: KeyType) -> None:
-    """Require a query key to match the dataset's declared key type."""
+    """Require a query key to match its declared type and SQLite's range."""
     if key_type == "integer":
         if not isinstance(key, int) or isinstance(key, bool):
             raise InvalidRecordKeyError("The dataset requires an integer record key.")
+        if not _SQLITE_INT_MIN <= key <= _SQLITE_INT_MAX:
+            raise InvalidRecordKeyError("The record key is outside SQLite's range.")
     elif not isinstance(key, str):
         raise InvalidRecordKeyError("The dataset requires a string record key.")
 
