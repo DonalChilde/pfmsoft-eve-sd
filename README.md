@@ -3,7 +3,7 @@
 `eve-sd` is a CLI and Python API for the
 [EVE Online Static Data Export (SDE) HTTP service](https://developers.eveonline.com/docs/services/static-data/).
 It discovers releases, downloads JSONL datasets and their schemas, and stores
-queryable release snapshots in SQLite.
+release snapshots in SQLite or an immutable directory-backed store.
 
 ## Installation
 
@@ -83,6 +83,47 @@ never overwritten. Import reads the complete directory without contacting the
 service and atomically publishes the validated release. A download does not
 identify its tenant, so import cannot verify it: ensure the download uses the
 same tenant as the database. The CLI warns on stderr before importing.
+
+### Directory-backed store
+
+Use the separate `store` command group when whole-dataset file access is more
+useful than SQLite's indexed queries:
+
+```bash
+eve-sd store create --store ./data/sde-store --tenant tranquility --download
+eve-sd store sync --store ./data/sde-store
+eve-sd store verify --store ./data/sde-store
+eve-sd store verify --store ./data/sde-store --release RELEASE_ID --dataset types
+```
+
+For an offline create, replace `--download` with
+`--from ./downloads/RELEASE_ID`. Exactly one source is required. The local
+release directory does not identify its originating tenant; the selected
+tenant is an association supplied by the caller. Sync reuses unchanged dataset
+files and retains each release as an immutable snapshot. Digests are recorded
+on import or download and checked by `store verify` on demand, not during
+ordinary record iteration. The file store does not provide indexed record
+lookup, counts, publication filtering, or paging.
+
+The Python API is available from `pfmsoft.eve_sd.file_store` and keeps record
+reads lazy:
+
+```python
+from pathlib import Path
+
+from eve_sde_msgspec import converters
+from pfmsoft.eve_sd.file_store import SdeFileStore
+
+store = SdeFileStore.open(Path("./data/sde-store"), tenant="tranquility")
+for record in store.iter_records("types"):
+    ...
+for model in store.iter_records("types", converter=converters.types):
+    ...
+```
+
+Each iterator owns and closes its file handle. `store.generate_models(...)`
+uses the store's schemas and can accept `exercise=ModelExerciseOptions(...)`
+to verify generated models through streaming JSONL reads.
 
 ### Query data
 
@@ -201,8 +242,9 @@ eve-sd db models --db ./data/sde.db --to ./generated \
 
 `--exercise-repeat` requires `--exercise` and defaults to one trial when omitted.
 Omitting `--dataset` selects all datasets in the selected database release;
-otherwise only selected datasets and formats are exercised. File-backed sources
-are not supported.
+otherwise only selected datasets and formats are exercised. The Python API
+also supports file-store sources through `store.generate_models`; the
+file-store CLI currently has no model-generation command.
 
 The equivalent Python API is:
 
@@ -225,27 +267,51 @@ with SdeDatabase.open(Path("./data/sde.db")) as db:
     print(result.exercise_report_path)
 ```
 
-The optional typed `result.exercise_report` contains each dataset/format/trial,
-failures, schema hashes, release identity, runtime versions, and timing summaries.
-It is also saved as `model-exercise.json` in the output root, outside the
-generated packages. Existing reports follow `--overwrite` protection, including
-preflight refusal before changing generated files. Report writing is atomic.
+The optional typed `result.exercise_report` uses schema version 2 and contains
+each dataset/format/trial, failures, schema hashes, release identity, runtime
+versions, and timing summaries. Its tagged `source` describes the backend,
+path, and storage format version; SQLite reports also include the SQLite runtime
+version, while file-store reports include recorded dataset hashes. It is also
+saved as `model-exercise.json` in the output root, outside the generated
+packages. Existing reports follow `--overwrite` protection, including preflight
+refusal before changing generated files. Report writing is atomic.
 Without exercising, no worker is started, no records are read, and both exercise
 result fields are `None`; existing CLI output is unchanged.
 
-Each trial times one complete `get_records()` call without conversion, then a
-complete read for each format using its generated converter. The raw baseline
-is shared across formats, not an additional baseline per format. Timings include
-SQLite retrieval, JSON decoding, and optional conversion. Verification checks
-every record's count, key, root model representation, and recursively normalized
-value, retaining scalar types and missing-versus-null distinctions.
+For each dataset and trial, exercising:
 
-Generation, worker startup, generated imports, correctness checks, result
-disposal, and report writing are excluded from retrieval timings. Summaries are
-medians of full-selection totals per trial, not sums across repeats. Reads run
-in the reported format order without warmup or cache flushing; GC is collected
-before reads and remains enabled during them. These are exploratory end-to-end
-timings, not cold-cache benchmarks or full JSON Schema validation.
+1. Times a complete raw read and decodes every JSON record. This baseline is
+   shared across formats; do not sum it once per format.
+2. Times a separate complete read for each selected format, including JSON
+   decoding and its generated converter.
+3. Checks counts and each converted root type and recursively normalized value,
+   retaining scalar types and missing-versus-null distinctions. SQLite also
+   compares the returned record keys against its raw read. These checks happen
+   outside the timed reads.
+
+SQLite uses `get_records()` and retains a full raw and converted list for
+comparison. The file store consumes JSONL iterators without materializing a
+dataset, then rereads and reconverts it in a separate untimed verification pass.
+Thus each file-store trial reads the dataset once for the baseline and twice per
+format. Both approaches compare every record; neither performs full JSON Schema
+validation. TypedDict conversion is an identity cast, not validation. File-store
+digest verification is separate and on demand.
+
+Both backends now exclude correctness checks from reported read timings, but
+they measure different retrieval APIs: SQLite allocates full result lists,
+whereas file-store iteration incrementally disposes of objects as it reads.
+Use matching dataset versions, schemas, formats, and repeat counts for an
+approximate comparison, and account for these differences. Earlier file-store
+exercise reports included verification in `converted_seconds` and are not
+comparable to the new timings; check each report's `method` field.
+
+Generation, worker startup, generated imports, and report writing are excluded
+from retrieval timings. SQLite result disposal is excluded; streaming
+necessarily includes incremental disposal. Summaries are medians of
+full-selection totals per trial, not sums across repeats. Reads run in the
+reported format order without warmup or cache flushing; GC is collected before
+timed reads and remains enabled during them. These are exploratory end-to-end
+timings, not controlled cold-cache benchmarks.
 
 Expected conversion/verification failures are collected across datasets and
 formats. A failed baseline blocks its comparisons while other datasets continue.
@@ -258,10 +324,11 @@ completed report from being written.
 
 The worker loads freshly generated packages without changing the caller's
 import state and checks their release metadata before using them. It reopens
-the same database with the resolved release ID; end any active database
-transaction before requesting exercising. Coordinate retention with the entire
-operation. Memory must accommodate one raw dataset plus one converted dataset
-and the retrieval API's intermediate allocations.
+the selected database or file store with the resolved release ID; end any active
+database transaction before requesting exercising. Coordinate retention with
+the entire operation. File-store exercising holds only the current record and
+converted object during comparison; SQLite reads retain its existing
+full-dataset allocation behavior.
 
 ### Manage release history
 

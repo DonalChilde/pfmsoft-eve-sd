@@ -196,7 +196,18 @@ def models(
     ] = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Generate self-contained model packages for a retained release."""
+    """Generate self-contained model packages for a retained release.
+
+    With --exercise, an isolated worker reads every selected dataset once
+    without conversion and once per selected format per trial. It verifies
+    counts, keys, model types, and normalized record values outside the timed
+    reads. TypedDict converters are identity casts, not validation.
+
+    The command writes model-exercise.json alongside the generated packages.
+    Failed checks produce a nonzero exit while preserving the report and models.
+    Timings include SQLite retrieval, JSON decoding, and conversion, but not
+    verification; they are exploratory rather than cold-cache benchmarks.
+    """
     with report_errors(), SdeDatabase.open(db) as database:
         if exercise_repeat is not None and not exercise:
             raise ValueError("--exercise-repeat requires --exercise.")

@@ -1,4 +1,4 @@
-"""Exercise generated packages against a pinned database release in a worker."""
+"""Exercise generated packages against a pinned storage release in a worker."""
 
 import gc
 import importlib
@@ -6,7 +6,7 @@ import platform
 import sqlite3
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, fields, is_dataclass, replace
 from enum import IntEnum
 from pathlib import Path
@@ -14,13 +14,16 @@ from statistics import median
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from types import ModuleType
-from typing import cast, get_type_hints, is_typeddict
+from typing import Literal, cast, get_type_hints, is_typeddict
 
 import msgspec
 
-from pfmsoft.eve_sd.database import SdeDatabase
+from pfmsoft.eve_sd.database import DATABASE_VERSION, SdeDatabase
 from pfmsoft.eve_sd.errors import ModelExerciseError, SdeError
+from pfmsoft.eve_sd.file_store import FILE_STORE_VERSION, SdeFileStore
+from pfmsoft.eve_sd.file_store.store import FileDatasetSummary
 from pfmsoft.eve_sd.model_generation.models import (
+    FileStoreExerciseSource,
     ModelExerciseFailure,
     ModelExerciseOptions,
     ModelExerciseReport,
@@ -28,12 +31,14 @@ from pfmsoft.eve_sd.model_generation.models import (
     ModelExerciseTrial,
     ModelFormat,
     ModelGenerationResult,
+    SQLiteExerciseSource,
 )
-from pfmsoft.eve_sd.models import DatasetSummary, ReleaseManifest
+from pfmsoft.eve_sd.model_generation.source import ModelSource
+from pfmsoft.eve_sd.models import DatasetSummary, KeyType, ReleaseManifest
 
 type Converter = Callable[[dict[str, object]], object]
 _SOURCE_ERRORS = (SdeError, OSError, ValueError)
-_METHOD = (
+_SQLITE_METHOD = (
     "Wall-clock full-list get_records(): SQLite reads, JSON decoding, optional "
     "conversion. One shared raw baseline per dataset/trial, then selected formats "
     "in reported order. No warmup or cache flushing. GC collected before each read "
@@ -42,30 +47,54 @@ _METHOD = (
     "per-trial totals across all selected datasets, not sums across repeats. "
     "TypedDict is an identity cast; this is not full JSON Schema validation."
 )
+_FILE_STORE_METHOD = (
+    "Wall-clock JSONL iterator reads and optional conversion, consuming records "
+    "without materializing the dataset. One shared raw baseline per dataset/trial, "
+    "then selected formats in reported order. Each format is converted again and "
+    "verified in a separate untimed read. No warmup or cache flushing; GC collected "
+    "before timed reads and left enabled. Worker startup, imports, verification and "
+    "report writing excluded. Streaming includes incremental result disposal. "
+    "Summaries are medians of complete per-trial totals across all selected datasets. "
+    "TypedDict is an identity cast; this is not full JSON Schema validation. "
+    "Digest verification is separate and on demand."
+)
+
+
+class ExerciseDataset(msgspec.Struct):
+    """Worker metadata for one selected dataset, independent of backend indexes."""
+
+    name: str
+    schema_hash: str
+    key_field: str
+    key_type: KeyType
+    record_count: int | None
 
 
 @dataclass(frozen=True, slots=True)
 class ExerciseRequest:
     """Internal, JSON-serializable worker input with resolved source identities."""
 
-    database: str
+    source_kind: Literal["sqlite", "file_store"]
+    source_path: str
+    source_format_version: int
+    source_asset_hashes: dict[str, str]
     tenant: str
     output: str
     release_id: str
     build_number: int
     release_date: str
-    datasets: tuple[DatasetSummary, ...]
+    datasets: tuple[ExerciseDataset, ...]
     formats: tuple[ModelFormat, ...]
     options: ModelExerciseOptions
     generation_seconds: float
 
 
 def exercise_models(
-    database: SdeDatabase,
+    database: ModelSource,
     *,
     result: ModelGenerationResult,
     manifest: ReleaseManifest,
-    datasets: tuple[DatasetSummary, ...],
+    datasets: Sequence[DatasetSummary | FileDatasetSummary],
     options: ModelExerciseOptions,
     generation_seconds: float,
     overwrite: bool,
@@ -77,14 +106,39 @@ def exercise_models(
         RuntimeError: If the worker crashes or returns an invalid report.
         OSError: If the worker cannot start or the report cannot be persisted.
     """
+    if isinstance(database, SdeDatabase):
+        source_kind: Literal["sqlite", "file_store"] = "sqlite"
+        source_format_version = DATABASE_VERSION
+        source_asset_hashes: dict[str, str] = {}
+    elif isinstance(database, SdeFileStore):
+        source_kind = "file_store"
+        source_format_version = FILE_STORE_VERSION
+        source_asset_hashes = database.dataset_hashes(manifest.release_id)
+    else:
+        raise TypeError(f"Unsupported model source: {type(database).__name__}")
+    exercise_datasets = tuple(
+        ExerciseDataset(
+            name=item.name,
+            schema_hash=item.schema_hash,
+            key_field=item.key_field,
+            key_type=item.key_type,
+            record_count=(
+                item.record_count if isinstance(item, DatasetSummary) else None
+            ),
+        )
+        for item in datasets
+    )
     request = ExerciseRequest(
-        database=str(database.path.resolve()),
+        source_kind=source_kind,
+        source_path=str(database.path.resolve()),
+        source_format_version=source_format_version,
+        source_asset_hashes=source_asset_hashes,
         tenant=database.tenant,
         output=str(result.output.resolve()),
         release_id=manifest.release_id,
         build_number=manifest.build_number,
         release_date=manifest.release_date.isoformat().replace("+00:00", "Z"),
-        datasets=datasets,
+        datasets=exercise_datasets,
         formats=result.formats,
         options=options,
         generation_seconds=generation_seconds,
@@ -146,11 +200,12 @@ def _normalize(value: object, *, missing: object) -> object:
         names = tuple(field.name for field in fields(value))
     else:
         return value
-    return {
-        name: _normalize(item, missing=missing)
-        for name in names
-        if (item := getattr(value, name)) is not missing and item is not msgspec.UNSET
-    }
+    normalized: dict[str, object] = {}
+    for name in names:
+        item: object = getattr(value, name)
+        if item is not missing and item is not msgspec.UNSET:
+            normalized[name] = _normalize(item, missing=missing)
+    return normalized
 
 
 def _same_value(left: object, right: object) -> bool:
@@ -293,15 +348,17 @@ def _summaries(
     return tuple(summaries)
 
 
-def _exercise_dataset(
+def _exercise_database_dataset(
     database: SdeDatabase,
     request: ExerciseRequest,
-    dataset: DatasetSummary,
+    dataset: ExerciseDataset,
     modules: dict[ModelFormat, ModuleType],
     trials: list[ModelExerciseTrial],
     failures: list[ModelExerciseFailure],
 ) -> None:
     """Collect failures for a dataset while attempting the remaining formats."""
+    if dataset.record_count is None:
+        raise ValueError("Database exercise metadata is missing its record count.")
     for trial in range(1, request.options.repeats + 1):
         raw: list[tuple[int | str, dict[str, object]]] = []
         try:
@@ -402,6 +459,214 @@ def _exercise_dataset(
         del raw
 
 
+def _verify_file_store_record(
+    original: dict[str, object],
+    record: object,
+    *,
+    dataset: ExerciseDataset,
+    root: type[object],
+    format_name: ModelFormat,
+    missing: object,
+) -> None:
+    """Compare one streamed converted object with its JSON source record."""
+    key_value = original.get(dataset.key_field)
+    if type(key_value) is str:
+        key: int | str | None = key_value
+    elif type(key_value) is int:
+        key = key_value
+    else:
+        key = None
+    expected = dict if format_name == "typeddict" else root
+    if type(record) is not expected:
+        raise _VerificationError("Converted root has the wrong model type.", key=key)
+    record_object = cast(object, record)
+    if not _same_value(original, _normalize(record_object, missing=missing)):
+        raise _VerificationError("Converted record changed values or types.", key=key)
+
+
+def _exercise_file_store_dataset(
+    store: SdeFileStore,
+    request: ExerciseRequest,
+    dataset: ExerciseDataset,
+    modules: dict[ModelFormat, ModuleType],
+    trials: list[ModelExerciseTrial],
+    failures: list[ModelExerciseFailure],
+) -> None:
+    """Exercise one file-store dataset in bounded-memory sequential passes."""
+    for trial in range(1, request.options.repeats + 1):
+        try:
+            gc.collect()
+            start = perf_counter()
+            record_count = sum(
+                1 for _ in store.iter_records(dataset.name, release=request.release_id)
+            )
+            raw_seconds = perf_counter() - start
+        except _SOURCE_ERRORS as error:
+            failures.append(
+                ModelExerciseFailure(
+                    dataset.name,
+                    None,
+                    trial,
+                    "baseline",
+                    f"{type(error).__name__}: {error}",
+                )
+            )
+            trials.extend(
+                ModelExerciseTrial(dataset.name, name, trial, "blocked")
+                for name in request.formats
+            )
+            continue
+
+        for format_name in request.formats:
+            if format_name not in modules:
+                trials.append(
+                    ModelExerciseTrial(dataset.name, format_name, trial, "blocked")
+                )
+                continue
+            try:
+                converter, root, missing = _converter(
+                    modules[format_name], dataset.name, format_name
+                )
+            except (ImportError, ValueError, TypeError) as error:
+                failure = ModelExerciseFailure(
+                    dataset.name,
+                    format_name,
+                    trial,
+                    "conversion",
+                    f"{type(error).__name__}: {error}",
+                )
+                failures.append(failure)
+                trials.append(
+                    ModelExerciseTrial(
+                        dataset.name,
+                        format_name,
+                        trial,
+                        "failed",
+                        raw_seconds=raw_seconds,
+                    )
+                )
+                continue
+
+            failure: ModelExerciseFailure | None = None
+            converted_count = 0
+            gc.collect()
+            start = perf_counter()
+            try:
+                for original in store.iter_records(
+                    dataset.name, release=request.release_id
+                ):
+                    converter(original)
+                    converted_count += 1
+            except (SdeError, OSError, ValueError, TypeError) as error:
+                failure = ModelExerciseFailure(
+                    dataset.name,
+                    format_name,
+                    trial,
+                    "conversion",
+                    f"{type(error).__name__}: {error}",
+                )
+            converted_seconds = perf_counter() - start
+            if failure is None and converted_count != record_count:
+                failure = ModelExerciseFailure(
+                    dataset.name,
+                    format_name,
+                    trial,
+                    "verification",
+                    f"Expected {record_count} records, got {converted_count}.",
+                )
+            if failure is None:
+                verified_count = 0
+                try:
+                    for original in store.iter_records(
+                        dataset.name, release=request.release_id
+                    ):
+                        try:
+                            converted = converter(original)
+                        except (ValueError, TypeError) as error:
+                            failure = ModelExerciseFailure(
+                                dataset.name,
+                                format_name,
+                                trial,
+                                "conversion",
+                                f"{type(error).__name__}: {error}",
+                            )
+                            break
+                        _verify_file_store_record(
+                            original,
+                            converted,
+                            dataset=dataset,
+                            root=root,
+                            format_name=format_name,
+                            missing=missing,
+                        )
+                        verified_count += 1
+                except _VerificationError as error:
+                    failure = ModelExerciseFailure(
+                        dataset.name,
+                        format_name,
+                        trial,
+                        "verification",
+                        str(error),
+                        key=error.key,
+                    )
+                except _SOURCE_ERRORS as error:
+                    failure = ModelExerciseFailure(
+                        dataset.name,
+                        format_name,
+                        trial,
+                        "verification",
+                        f"{type(error).__name__}: {error}",
+                    )
+                if failure is None and verified_count != record_count:
+                    failure = ModelExerciseFailure(
+                        dataset.name,
+                        format_name,
+                        trial,
+                        "verification",
+                        f"Expected {record_count} records, got {verified_count}.",
+                    )
+            if failure is not None:
+                failures.append(failure)
+                trials.append(
+                    ModelExerciseTrial(
+                        dataset.name,
+                        format_name,
+                        trial,
+                        "failed",
+                        raw_seconds=raw_seconds,
+                    )
+                )
+            else:
+                trials.append(
+                    ModelExerciseTrial(
+                        dataset.name,
+                        format_name,
+                        trial,
+                        "passed",
+                        record_count=converted_count,
+                        raw_seconds=raw_seconds,
+                        converted_seconds=converted_seconds,
+                    )
+                )
+
+
+def _exercise_dataset(
+    source: SdeDatabase | SdeFileStore,
+    request: ExerciseRequest,
+    dataset: ExerciseDataset,
+    modules: dict[ModelFormat, ModuleType],
+    trials: list[ModelExerciseTrial],
+    failures: list[ModelExerciseFailure],
+) -> None:
+    """Dispatch one dataset exercise to its storage-specific read strategy."""
+    if isinstance(source, SdeFileStore):
+        _exercise_file_store_dataset(
+            source, request, dataset, modules, trials, failures
+        )
+    else:
+        _exercise_database_dataset(source, request, dataset, modules, trials, failures)
+
+
 def run_exercise(request: ExerciseRequest) -> ModelExerciseReport:
     """Run in the isolated worker, retaining explicit source and format failures."""
     sys.path.insert(0, request.output)
@@ -421,19 +686,22 @@ def run_exercise(request: ExerciseRequest) -> ModelExerciseReport:
                     f"{type(error).__name__}: {error}",
                 )
             )
-    database: SdeDatabase | None = None
+    source: SdeDatabase | SdeFileStore | None = None
     try:
-        database = SdeDatabase.open(Path(request.database), tenant=request.tenant)
-        database.connection.execute("PRAGMA query_only = ON")
-        manifest = database.get_release(request.release_id)
+        if request.source_kind == "sqlite":
+            source = SdeDatabase.open(Path(request.source_path), tenant=request.tenant)
+            source.connection.execute("PRAGMA query_only = ON")
+        else:
+            source = SdeFileStore.open(Path(request.source_path), tenant=request.tenant)
+        manifest = source.get_release(request.release_id)
         if (
             manifest.build_number != request.build_number
             or manifest.release_date.isoformat().replace("+00:00", "Z")
             != request.release_date
         ):
-            raise ValueError("Database release metadata changed after generation.")
+            raise ValueError("Source release metadata changed after generation.")
         available = {
-            item.name: item for item in database.list_datasets(request.release_id)
+            item.name: item for item in source.list_datasets(request.release_id)
         }
     except _SOURCE_ERRORS as error:
         failures.append(
@@ -450,9 +718,22 @@ def run_exercise(request: ExerciseRequest) -> ModelExerciseReport:
     else:
         for dataset in request.datasets:
             try:
-                if available.get(dataset.name) != dataset:
+                item = available.get(dataset.name)
+                if (
+                    item is None
+                    or item.schema_hash != dataset.schema_hash
+                    or item.key_field != dataset.key_field
+                    or item.key_type != dataset.key_type
+                    or (
+                        dataset.record_count is not None
+                        and (
+                            not isinstance(item, DatasetSummary)
+                            or item.record_count != dataset.record_count
+                        )
+                    )
+                ):
                     raise ValueError("Dataset metadata changed after generation.")
-                database.get_schema(dataset.name, release=request.release_id)
+                source.get_schema(dataset.name, release=request.release_id)
             except _SOURCE_ERRORS as error:
                 failures.append(
                     ModelExerciseFailure(
@@ -469,13 +750,25 @@ def run_exercise(request: ExerciseRequest) -> ModelExerciseReport:
                     for name in request.formats
                 )
                 continue
-            _exercise_dataset(database, request, dataset, modules, trials, failures)
+            _exercise_dataset(source, request, dataset, modules, trials, failures)
     finally:
-        if database is not None:
-            database.close()
+        if isinstance(source, SdeDatabase):
+            source.close()
+    if request.source_kind == "sqlite":
+        report_source = SQLiteExerciseSource(
+            path=request.source_path,
+            format_version=request.source_format_version,
+            sqlite_version=sqlite3.sqlite_version,
+        )
+    else:
+        report_source = FileStoreExerciseSource(
+            path=request.source_path,
+            format_version=request.source_format_version,
+            asset_hashes=request.source_asset_hashes,
+        )
     return ModelExerciseReport(
-        schema_version=1,
-        database=request.database,
+        schema_version=2,
+        source=report_source,
         tenant=request.tenant,
         release_id=request.release_id,
         build_number=request.build_number,
@@ -487,9 +780,10 @@ def run_exercise(request: ExerciseRequest) -> ModelExerciseReport:
         generation_seconds=request.generation_seconds,
         python=sys.version,
         platform=platform.platform(),
-        sqlite=sqlite3.sqlite_version,
         msgspec_version=msgspec.__version__,
-        method=_METHOD,
+        method=(
+            _SQLITE_METHOD if request.source_kind == "sqlite" else _FILE_STORE_METHOD
+        ),
         success=not failures,
         trials=tuple(trials),
         failures=tuple(failures),

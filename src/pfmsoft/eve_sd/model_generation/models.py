@@ -4,8 +4,30 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+import msgspec
+
 ModelFormat = Literal["typeddict", "dataclass", "msgspec"]
 """Supported generated model package formats."""
+
+
+class SQLiteExerciseSource(msgspec.Struct, tag="sqlite", tag_field="kind"):
+    """Source metadata for a SQLite-backed exercise report."""
+
+    path: str
+    format_version: int
+    sqlite_version: str
+
+
+class FileStoreExerciseSource(msgspec.Struct, tag="file_store", tag_field="kind"):
+    """Source metadata for a file-store exercise report."""
+
+    path: str
+    format_version: int
+    asset_hashes: dict[str, str]
+
+
+type ModelExerciseSource = SQLiteExerciseSource | FileStoreExerciseSource
+"""Tagged source metadata variants used by exercise reports."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,10 +79,10 @@ class ModelExerciseSummary:
 
 @dataclass(frozen=True, slots=True)
 class ModelExerciseReport:
-    """Versioned results for a pinned database release and schema selection."""
+    """Versioned results for one pinned storage source and release."""
 
     schema_version: int
-    database: str
+    source: ModelExerciseSource
     tenant: str
     release_id: str
     build_number: int
@@ -72,7 +94,6 @@ class ModelExerciseReport:
     generation_seconds: float
     python: str
     platform: str
-    sqlite: str
     msgspec_version: str
     method: str
     success: bool

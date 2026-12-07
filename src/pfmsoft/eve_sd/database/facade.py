@@ -383,6 +383,8 @@ class SdeDatabase:
             ModelExerciseError: If exercising fails; includes files and report.
             RuntimeError: If the exercise worker fails unexpectedly.
         """
+        if exercise is not None and self.connection.in_transaction:
+            raise ValueError("Cannot exercise models during an active transaction.")
         return model_generation.generate_models(
             self,
             output=output,

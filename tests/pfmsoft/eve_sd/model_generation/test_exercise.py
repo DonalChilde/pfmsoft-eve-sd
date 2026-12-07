@@ -2,6 +2,7 @@
 
 import json
 import sys
+from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 from statistics import median
@@ -11,14 +12,19 @@ from unittest.mock import Mock
 import pytest
 
 from pfmsoft.eve_sd import (
+    FileStoreExerciseSource,
     ModelExerciseError,
     ModelExerciseFailure,
     ModelExerciseOptions,
     ModelExerciseTrial,
     ModelFormat,
     SdeDatabase,
+    SQLiteExerciseSource,
 )
+from pfmsoft.eve_sd.database import DATABASE_VERSION
+from pfmsoft.eve_sd.file_store import SdeFileStore
 from pfmsoft.eve_sd.model_generation.exercise import (
+    ExerciseDataset,
     ExerciseRequest,
     _exercise_dataset,  # pyright: ignore[reportPrivateUsage]
     _verify_records,  # pyright: ignore[reportPrivateUsage]
@@ -52,7 +58,11 @@ def test_exercise_verifies_all_formats_and_persists_report(
     assert report is not None and report.success
     assert result.exercise_report_path is not None
     saved = json.loads(result.exercise_report_path.read_text(encoding="utf-8"))
-    assert saved["schema_version"] == 1
+    assert saved["schema_version"] == 2
+    assert saved["source"]["kind"] == "sqlite"
+    assert saved["source"]["sqlite_version"]
+    assert isinstance(report.source, SQLiteExerciseSource)
+    assert report.source.sqlite_version
     assert saved["success"] is True
     assert len(report.trials) == 12
     assert all(
@@ -431,6 +441,157 @@ def test_exercising_rejects_an_active_transaction(
     assert not output.exists()
 
 
+def test_file_store_generates_and_exercises_models(
+    tmp_path: Path,
+) -> None:
+    """The file-store backend generates models and reports its source hashes."""
+    release = _write_release(
+        tmp_path,
+        release_id="release-1",
+        release_date="2026-12-01T11:07:01Z",
+        tables={
+            "types": (
+                "v1",
+                SCHEMA,
+                [{"id": 1, "name": {"en": "one"}, "status": 1}],
+            ),
+            "groups": (
+                "v1",
+                SCHEMA,
+                [{"id": 2, "name": {"en": "group"}, "status": 0}],
+            ),
+        },
+    )
+    store = SdeFileStore.create(tmp_path / "store", tenant="test")
+    store.import_release(release)
+
+    result = store.generate_models(
+        output=tmp_path / "generated",
+        formats=("typeddict", "dataclass", "msgspec"),
+        exercise=ModelExerciseOptions(repeats=2),
+    )
+
+    report = result.exercise_report
+    assert report is not None and report.success
+    assert report.schema_version == 2
+    assert isinstance(report.source, FileStoreExerciseSource)
+    assert report.source.format_version == 1
+    assert report.source.asset_hashes == store.dataset_hashes()
+    assert len(report.trials) == 12
+    assert all(
+        trial.status == "passed" and trial.record_count == 1 for trial in report.trials
+    )
+    assert report.method.startswith("Wall-clock JSONL iterator reads")
+    assert "verified in a separate untimed read" in report.method
+
+
+def test_file_store_verification_is_outside_conversion_timer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A separate verification pass cannot inflate the converted-read timing."""
+    store = SdeFileStore.create(tmp_path / "store", tenant="test")
+    dataset = ExerciseDataset("types", "hash", "id", "integer", None)
+    request = ExerciseRequest(
+        source_kind="file_store",
+        source_path=str(store.path),
+        source_format_version=1,
+        source_asset_hashes={},
+        tenant=store.tenant,
+        output="",
+        release_id="release-1",
+        build_number=1,
+        release_date="2026-12-01T00:00:00Z",
+        datasets=(dataset,),
+        formats=("typeddict",),
+        options=ModelExerciseOptions(),
+        generation_seconds=0.0,
+    )
+    clock = [0.0]
+    reads = [0]
+
+    def read(*_args: object, **_kwargs: object) -> Iterator[dict[str, object]]:
+        reads[0] += 1
+        clock[0] += 2.0
+        yield {"id": 1}
+
+    def verify(*_args: object, **_kwargs: object) -> None:
+        clock[0] += 100.0
+
+    def convert(record: dict[str, object]) -> dict[str, object]:
+        clock[0] += 3.0
+        return record
+
+    monkeypatch.setattr(store, "iter_records", read)
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise.perf_counter", lambda: clock[0]
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise._converter",
+        Mock(return_value=(convert, dict, None)),
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise._verify_file_store_record", verify
+    )
+    trials: list[ModelExerciseTrial] = []
+    failures: list[ModelExerciseFailure] = []
+    _exercise_dataset(
+        store, request, dataset, {"typeddict": ModuleType("test")}, trials, failures
+    )
+    assert not failures
+    assert reads[0] == 3
+    assert trials[0].raw_seconds == 2.0
+    assert trials[0].converted_seconds == 5.0
+    assert clock[0] == 112.0
+
+
+@pytest.mark.parametrize("changed_count", [False, True])
+def test_file_store_separate_verification_detects_failures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed_count: bool
+) -> None:
+    """Value mismatches and records disappearing during verification fail the trial."""
+    store = SdeFileStore.create(tmp_path / "store", tenant="test")
+    dataset = ExerciseDataset("types", "hash", "id", "integer", None)
+    request = ExerciseRequest(
+        source_kind="file_store",
+        source_path=str(store.path),
+        source_format_version=1,
+        source_asset_hashes={},
+        tenant=store.tenant,
+        output="",
+        release_id="release-1",
+        build_number=1,
+        release_date="2026-12-01T00:00:00Z",
+        datasets=(dataset,),
+        formats=("typeddict",),
+        options=ModelExerciseOptions(),
+        generation_seconds=0.0,
+    )
+    reads = [0]
+
+    def read(*_args: object, **_kwargs: object) -> Iterator[dict[str, object]]:
+        reads[0] += 1
+        if not changed_count or reads[0] != 3:
+            yield {"id": 1}
+
+    def convert(record: dict[str, object]) -> dict[str, object]:
+        return record if changed_count else {"id": 2}
+
+    monkeypatch.setattr(store, "iter_records", read)
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise._converter",
+        Mock(return_value=(convert, dict, None)),
+    )
+    trials: list[ModelExerciseTrial] = []
+    failures: list[ModelExerciseFailure] = []
+    _exercise_dataset(
+        store, request, dataset, {"typeddict": ModuleType("test")}, trials, failures
+    )
+    assert len(failures) == 1
+    assert failures[0].stage == "verification"
+    assert trials[0].status == "failed"
+    assert trials[0].converted_seconds is None
+
+
 def test_exercise_report_cannot_replace_the_source_database(
     imported_database: SdeDatabase, tmp_path: Path
 ) -> None:
@@ -482,11 +643,21 @@ def test_verification_is_outside_timers_and_unexpected_errors_propagate(
         "pfmsoft.eve_sd.model_generation.exercise._verify_records", verify
     )
     manifest = imported_database.get_release()
-    dataset = next(
+    summary = next(
         item for item in imported_database.list_datasets() if item.name == "types"
     )
+    dataset = ExerciseDataset(
+        name=summary.name,
+        schema_hash=summary.schema_hash,
+        key_field=summary.key_field,
+        key_type=summary.key_type,
+        record_count=summary.record_count,
+    )
     request = ExerciseRequest(
-        database=str(imported_database.path),
+        source_kind="sqlite",
+        source_path=str(imported_database.path),
+        source_format_version=DATABASE_VERSION,
+        source_asset_hashes={},
         tenant=imported_database.tenant,
         output="",
         release_id=manifest.release_id,

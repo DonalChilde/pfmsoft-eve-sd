@@ -14,9 +14,12 @@ from pfmsoft.eve_sd.model_generation.models import (
 )
 from pfmsoft.eve_sd.model_generation.render import render_converters, render_models
 from pfmsoft.eve_sd.model_generation.schema import SchemaParser
+from pfmsoft.eve_sd.model_generation.source import ModelSource
+from pfmsoft.eve_sd.models import DatasetSummary
 
 if TYPE_CHECKING:
-    from pfmsoft.eve_sd.database import SdeDatabase
+    from pfmsoft.eve_sd.file_store.store import FileDatasetSummary
+
 
 _FORMATS = frozenset({"typeddict", "dataclass", "msgspec"})
 _CONVERTER_RESERVED = set(dir(builtins)) | {
@@ -61,7 +64,7 @@ def _format_source(content: str, *, filename: str) -> str:
 
 
 def generate_models(
-    database: SdeDatabase,
+    database: ModelSource,
     *,
     output: Path,
     formats: tuple[ModelFormat, ...],
@@ -73,14 +76,11 @@ def generate_models(
     """Render and write self-contained packages for a retained release."""
     start = perf_counter()
     if exercise is not None:
-        if database.connection.in_transaction:
-            raise ValueError(
-                "Commit or end the database transaction before exercising."
-            )
         report_path = output / "model-exercise.json"
-        if report_path.resolve() == database.path.resolve():
+        if report_path.resolve().is_relative_to(database.path.resolve()):
             raise ValueError(
-                "The exercise report must not replace the source database."
+                "The exercise report must not be written inside the source "
+                "database or store."
             )
         if not overwrite and (report_path.exists() or report_path.is_symlink()):
             raise FileExistsError(f"Exercise report already exists: {report_path}")
@@ -98,7 +98,9 @@ def generate_models(
     manifest = database.get_release(release)
     release_id = manifest.release_id
     release_date = manifest.release_date.isoformat().replace("+00:00", "Z")
-    available = {item.name: item for item in database.list_datasets(release_id)}
+    available: dict[str, DatasetSummary | FileDatasetSummary] = {
+        item.name: item for item in database.list_datasets(release_id)
+    }
     selected = sorted(available if datasets is None else set(datasets))
     for dataset in selected:
         if dataset not in available:

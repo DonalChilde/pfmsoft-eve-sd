@@ -38,13 +38,16 @@ from pfmsoft.eve_sd.errors import (
 )
 from pfmsoft.eve_sd.metadata import parse_record_schema, parse_release_manifest
 from pfmsoft.eve_sd.model_generation import (
+    FileStoreExerciseSource,
     ModelExerciseFailure,
     ModelExerciseOptions,
     ModelExerciseReport,
+    ModelExerciseSource,
     ModelExerciseSummary,
     ModelExerciseTrial,
     ModelFormat,
     ModelGenerationResult,
+    SQLiteExerciseSource,
 )
 from pfmsoft.eve_sd.models import (
     DatasetFreshness,
@@ -75,6 +78,7 @@ __all__ = [
     "DownloadProgress",
     "FreshnessReport",
     "FreshnessStatus",
+    "FileStoreExerciseSource",
     "ImportSummary",
     "IncompatibleSchemaError",
     "InvalidRecordKeyError",
@@ -84,6 +88,7 @@ __all__ = [
     "ModelExerciseFailure",
     "ModelExerciseOptions",
     "ModelExerciseReport",
+    "ModelExerciseSource",
     "ModelExerciseSummary",
     "ModelExerciseTrial",
     "ModelFormat",
@@ -103,6 +108,7 @@ __all__ = [
     "SchemaError",
     "SdeDatabase",
     "SdeError",
+    "SQLiteExerciseSource",
     "TenantSummary",
     "TenantMismatchError",
     "parse_record_schema",

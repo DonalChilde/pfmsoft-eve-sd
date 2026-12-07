@@ -75,6 +75,26 @@ class TenantMismatchError(DatabaseError):
     """A database is bound to a different tenant."""
 
 
+class FileStoreError(SdeError):
+    """A directory-backed file-store operation failed."""
+
+
+class FileStoreFormatError(FileStoreError):
+    """A file store has an unsupported or malformed on-disk format."""
+
+
+class FileStoreIntegrityError(FileStoreError):
+    """A file-store release or asset is missing or fails integrity checks."""
+
+
+class FileStoreNotFoundError(FileStoreError):
+    """A requested release or dataset is not present in the file store."""
+
+
+class FileStoreTenantMismatchError(FileStoreError):
+    """A file store is bound to a different tenant."""
+
+
 class ModelExerciseError(SdeError):
     """Generated files were preserved, but exercising found failures."""
 

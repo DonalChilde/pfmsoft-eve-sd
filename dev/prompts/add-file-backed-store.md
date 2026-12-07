@@ -2,7 +2,7 @@
 
 ## Status and goal
 
-Planning; no implementation has started.
+Implementation in progress.
 
 Add a directory-backed alternative for workloads that read whole datasets. It
 should retain upstream JSONL and schema assets instead of parsing all records

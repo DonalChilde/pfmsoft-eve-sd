@@ -2,6 +2,26 @@
 
 This directoy is a place for proof scripts. scripts, usualy python, that are used to test or prove elements of this project. During the development process scripts may fall out of currency, so should not be automatically considered as current examples of work.
 
+## File-store model generation and exercise
+
+From the repository root, generate all three model formats and exercise every
+dataset in the store's current release:
+
+```bash
+uv run python dev/proof-scripts/file_store_models.py dev/tmp/sde-store
+```
+
+Each run creates a unique directory under `dev/proof-scripts/proof-output/`
+containing the generated packages and `model-exercise.json`. The script prints
+the report location, trial totals, timing summaries, and any failures; it exits
+nonzero when exercising fails. Each trial reads every dataset once for its
+baseline and twice per format: once for timed conversion and once for untimed
+streaming verification. A full run can take substantial time.
+
+Use `--dataset NAME` (repeatable), `--release RELEASE_ID`, `--repeat N`, or
+`--output DIRECTORY` to choose datasets, release, repeat count, or output
+parent. A selected output parent must be outside the store.
+
 ## Model generation and retrieval
 
 Database-backed model generation now supports the same workflow through
