@@ -28,14 +28,16 @@ from pfmsoft.eve_sd.errors import (
     DatabaseFormatError,
     TenantMismatchError,
 )
+from pfmsoft.eve_sd.model_generation import (
+    ModelExerciseOptions,
+    ModelFormat,
+    ModelGenerationResult,
+)
 from pfmsoft.eve_sd.models import (
     DatasetSummary,
     DownloadProgress,
     FreshnessReport,
     ImportSummary,
-    ModelExerciseOptions,
-    ModelFormat,
-    ModelGenerationResult,
     ReleaseManifest,
     ReleaseSummary,
     RetainReleaseRangeResult,

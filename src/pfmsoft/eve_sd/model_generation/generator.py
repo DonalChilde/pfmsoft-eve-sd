@@ -7,13 +7,13 @@ from pathlib import Path
 from time import perf_counter
 from typing import TYPE_CHECKING
 
-from pfmsoft.eve_sd.model_render import render_converters, render_models
-from pfmsoft.eve_sd.model_schema import SchemaParser
-from pfmsoft.eve_sd.models import (
+from pfmsoft.eve_sd.model_generation.models import (
     ModelExerciseOptions,
     ModelFormat,
     ModelGenerationResult,
 )
+from pfmsoft.eve_sd.model_generation.render import render_converters, render_models
+from pfmsoft.eve_sd.model_generation.schema import SchemaParser
 
 if TYPE_CHECKING:
     from pfmsoft.eve_sd.database import SdeDatabase
@@ -163,7 +163,7 @@ def generate_models(
         files=tuple(files),
     )
     if exercise is not None:
-        from pfmsoft.eve_sd.model_exercise import exercise_models
+        from pfmsoft.eve_sd.model_generation.exercise import exercise_models
 
         return exercise_models(
             database,

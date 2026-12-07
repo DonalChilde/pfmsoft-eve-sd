@@ -2,6 +2,7 @@
 
 import ast
 import importlib
+import subprocess
 import sys
 import types
 from collections.abc import Iterator
@@ -13,9 +14,58 @@ import msgspec
 import pytest
 
 from pfmsoft.eve_sd import SdeDatabase
-from pfmsoft.eve_sd.model_render import render_converters, render_models
-from pfmsoft.eve_sd.model_schema import SchemaParser
+from pfmsoft.eve_sd.model_generation.render import render_converters, render_models
+from pfmsoft.eve_sd.model_generation.schema import SchemaParser
 from tests.pfmsoft.eve_sd.test_database_queries import _write_release  # pyright: ignore[reportPrivateUsage]
+
+
+def test_generation_package_owns_public_types() -> None:
+    """Package-level imports retain the identity of the relocated public types."""
+    root = importlib.import_module("pfmsoft.eve_sd")
+    package = importlib.import_module("pfmsoft.eve_sd.model_generation")
+    contracts = importlib.import_module("pfmsoft.eve_sd.model_generation.models")
+    shared = importlib.import_module("pfmsoft.eve_sd.models")
+    for name in (
+        "ModelFormat",
+        "ModelExerciseOptions",
+        "ModelExerciseFailure",
+        "ModelExerciseTrial",
+        "ModelExerciseSummary",
+        "ModelExerciseReport",
+        "ModelGenerationResult",
+    ):
+        assert getattr(root, name) is getattr(package, name)
+        assert getattr(root, name) is getattr(contracts, name)
+        assert name not in vars(shared)
+
+
+def test_schema_only_generation_keeps_exercising_unloaded(
+    imported_database: SdeDatabase, tmp_path: Path
+) -> None:
+    """A fresh interpreter can generate models without importing exercise code."""
+    code = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from pfmsoft.eve_sd import SdeDatabase\n"
+        "with SdeDatabase.open(Path(sys.argv[1])) as database:\n"
+        "    database.generate_models(output=Path(sys.argv[2]), formats=('msgspec',))\n"
+        "assert 'pfmsoft.eve_sd.model_generation.exercise' not in sys.modules\n"
+        "assert 'pfmsoft.eve_sd.model_generation._worker' not in sys.modules\n"
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            code,
+            str(imported_database.path),
+            str(tmp_path / "lazy"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
 
 LOCALIZED: dict[str, object] = {
     "type": "object",

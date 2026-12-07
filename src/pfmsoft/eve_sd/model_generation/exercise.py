@@ -20,8 +20,7 @@ import msgspec
 
 from pfmsoft.eve_sd.database import SdeDatabase
 from pfmsoft.eve_sd.errors import ModelExerciseError, SdeError
-from pfmsoft.eve_sd.models import (
-    DatasetSummary,
+from pfmsoft.eve_sd.model_generation.models import (
     ModelExerciseFailure,
     ModelExerciseOptions,
     ModelExerciseReport,
@@ -29,8 +28,8 @@ from pfmsoft.eve_sd.models import (
     ModelExerciseTrial,
     ModelFormat,
     ModelGenerationResult,
-    ReleaseManifest,
 )
+from pfmsoft.eve_sd.models import DatasetSummary, ReleaseManifest
 
 type Converter = Callable[[dict[str, object]], object]
 _SOURCE_ERRORS = (SdeError, OSError, ValueError)
@@ -101,7 +100,7 @@ def exercise_models(
                 "-X",
                 f"pycache_prefix={temporary / 'cache'}",
                 "-m",
-                "pfmsoft.eve_sd._model_exercise_worker",
+                "pfmsoft.eve_sd.model_generation._worker",
             ],
             input=msgspec.json.encode(request),
             capture_output=True,

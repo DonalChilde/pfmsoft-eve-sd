@@ -37,6 +37,15 @@ from pfmsoft.eve_sd.errors import (
     TenantMismatchError,
 )
 from pfmsoft.eve_sd.metadata import parse_record_schema, parse_release_manifest
+from pfmsoft.eve_sd.model_generation import (
+    ModelExerciseFailure,
+    ModelExerciseOptions,
+    ModelExerciseReport,
+    ModelExerciseSummary,
+    ModelExerciseTrial,
+    ModelFormat,
+    ModelGenerationResult,
+)
 from pfmsoft.eve_sd.models import (
     DatasetFreshness,
     DatasetManifest,
@@ -46,13 +55,6 @@ from pfmsoft.eve_sd.models import (
     FreshnessStatus,
     ImportSummary,
     KeyType,
-    ModelExerciseFailure,
-    ModelExerciseOptions,
-    ModelExerciseReport,
-    ModelExerciseSummary,
-    ModelExerciseTrial,
-    ModelFormat,
-    ModelGenerationResult,
     RecordSchema,
     ReleaseManifest,
     ReleaseSummary,

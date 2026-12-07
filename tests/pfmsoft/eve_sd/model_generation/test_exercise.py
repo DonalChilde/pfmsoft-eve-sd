@@ -18,19 +18,19 @@ from pfmsoft.eve_sd import (
     ModelFormat,
     SdeDatabase,
 )
-from pfmsoft.eve_sd.model_exercise import (
+from pfmsoft.eve_sd.model_generation.exercise import (
     ExerciseRequest,
     _exercise_dataset,  # pyright: ignore[reportPrivateUsage]
     _verify_records,  # pyright: ignore[reportPrivateUsage]
     exercise_models,
 )
-from tests.pfmsoft.eve_sd.test_database_queries import _write_release  # pyright: ignore[reportPrivateUsage]
-from tests.pfmsoft.eve_sd.test_model_generation import (
+from tests.pfmsoft.eve_sd.model_generation.test_generator import (
     SCHEMA,
 )
-from tests.pfmsoft.eve_sd.test_model_generation import (
+from tests.pfmsoft.eve_sd.model_generation.test_generator import (
     imported_database as imported_database,
 )
+from tests.pfmsoft.eve_sd.test_database_queries import _write_release  # pyright: ignore[reportPrivateUsage]
 
 
 def test_exercise_verifies_all_formats_and_persists_report(
@@ -137,7 +137,9 @@ def test_exercise_is_opt_in(
     def forbidden(*_args: object, **_kwargs: object) -> None:
         pytest.fail("Schema-only generation must not exercise models.")
 
-    monkeypatch.setattr("pfmsoft.eve_sd.model_exercise.exercise_models", forbidden)
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise.exercise_models", forbidden
+    )
     monkeypatch.setattr(imported_database, "get_records", forbidden)
     result = imported_database.generate_models(
         output=tmp_path / "generated", formats=("msgspec",)
@@ -469,12 +471,16 @@ def test_verification_is_outside_timers_and_unexpected_errors_propagate(
         clock[0] += 100.0
 
     monkeypatch.setattr(imported_database, "get_records", read)
-    monkeypatch.setattr("pfmsoft.eve_sd.model_exercise.perf_counter", lambda: clock[0])
     monkeypatch.setattr(
-        "pfmsoft.eve_sd.model_exercise._converter",
+        "pfmsoft.eve_sd.model_generation.exercise.perf_counter", lambda: clock[0]
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise._converter",
         Mock(return_value=(dict, dict, None)),
     )
-    monkeypatch.setattr("pfmsoft.eve_sd.model_exercise._verify_records", verify)
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise._verify_records", verify
+    )
     manifest = imported_database.get_release()
     dataset = next(
         item for item in imported_database.list_datasets() if item.name == "types"

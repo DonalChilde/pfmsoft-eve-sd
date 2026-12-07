@@ -21,7 +21,7 @@ from typing import TypedDict, cast
 import msgspec
 
 from pfmsoft.eve_sd import SdeDatabase
-from pfmsoft.eve_sd.models import ModelFormat
+from pfmsoft.eve_sd.model_generation import ModelFormat
 
 FORMATS: tuple[ModelFormat, ...] = ("typeddict", "dataclass", "msgspec")
 type Converter = Callable[[dict[str, object]], object]

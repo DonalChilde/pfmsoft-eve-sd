@@ -4,7 +4,7 @@ import sys
 
 import msgspec
 
-from pfmsoft.eve_sd.model_exercise import ExerciseRequest, run_exercise
+from pfmsoft.eve_sd.model_generation.exercise import ExerciseRequest, run_exercise
 
 if __name__ == "__main__":
     request = msgspec.json.decode(sys.stdin.buffer.read(), type=ExerciseRequest)

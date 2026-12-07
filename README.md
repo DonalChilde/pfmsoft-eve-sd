@@ -143,6 +143,21 @@ is the selected release's ISO-8601 UTC timestamp ending in `Z`, preserving any
 fractional seconds; it is not the model generation time. The constants match
 across formats and between models and converters generated for the same release.
 
+Generation options and result types are grouped in
+[`pfmsoft.eve_sd.model_generation`](src/pfmsoft/eve_sd/model_generation/__init__.py):
+
+```python
+from pfmsoft.eve_sd.model_generation import ModelExerciseOptions, ModelGenerationResult
+```
+
+Existing imports from `pfmsoft.eve_sd` remain supported and refer to the same
+types. Direct imports of generation types from `pfmsoft.eve_sd.models` must
+instead use the subpackage. The former implementation modules `model_schema`,
+`model_render`, `model_exercise`, and `_model_exercise_worker` have moved to
+`model_generation.schema`, `.render`, `.exercise`, and `._worker`, respectively;
+there are no compatibility aliases. Pickles referring to the old class module
+paths also require migration. Generated package names and source are unchanged.
+
 Invalid Python names, naming collisions, unsupported schema constructs, and
 formatter failures stop generation before files are written. A filesystem
 failure during writing can leave some target files changed; the error identifies

@@ -3,7 +3,12 @@
 import json
 from collections.abc import Iterator
 
-from pfmsoft.eve_sd.model_schema import ModelEnum, ModelField, ModelSchema, ModelType
+from pfmsoft.eve_sd.model_generation.schema import (
+    ModelEnum,
+    ModelField,
+    ModelSchema,
+    ModelType,
+)
 
 
 def _literal(value: object) -> str:

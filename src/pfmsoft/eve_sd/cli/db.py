@@ -20,7 +20,7 @@ from pfmsoft.eve_sd.cli.output import (
     write_json,
 )
 from pfmsoft.eve_sd.errors import InvalidRecordKeyError
-from pfmsoft.eve_sd.models import ModelExerciseOptions, ModelFormat
+from pfmsoft.eve_sd.model_generation import ModelExerciseOptions, ModelFormat
 from pfmsoft.eve_sd.settings import DEFAULT_TENANT
 
 app = typer.Typer(no_args_is_help=True, help="Manage a local SDE database.")

@@ -9,7 +9,10 @@ report all expected operation errors at the CLI boundary.
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from pfmsoft.eve_sd.models import ModelExerciseReport, ModelGenerationResult
+    from pfmsoft.eve_sd.model_generation.models import (
+        ModelExerciseReport,
+        ModelGenerationResult,
+    )
 
 
 class SdeError(Exception):

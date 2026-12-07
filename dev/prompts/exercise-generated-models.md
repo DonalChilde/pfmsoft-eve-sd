@@ -63,10 +63,10 @@ depend on the future file-backed store.
 
 ## Current implementation
 
-- [model_generation.py](../../src/pfmsoft/eve_sd/model_generation.py) resolves a
+- [generator.py](../../src/pfmsoft/eve_sd/model_generation/generator.py) resolves a
   database release, obtains its schemas, and writes format-specific packages.
-- [model_schema.py](../../src/pfmsoft/eve_sd/model_schema.py) and
-  [model_render.py](../../src/pfmsoft/eve_sd/model_render.py) already operate on
+- [schema.py](../../src/pfmsoft/eve_sd/model_generation/schema.py) and
+  [render.py](../../src/pfmsoft/eve_sd/model_generation/render.py) already operate on
   schema-derived data rather than database records.
 - [SdeDatabase](../../src/pfmsoft/eve_sd/database.py) exposes full-dataset
   `get_records()` reads with an optional converter. Results are ordered
