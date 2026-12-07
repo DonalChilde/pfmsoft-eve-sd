@@ -302,13 +302,13 @@ directory = client.download_release(Path("./sde"), release="latest")
 # an existing rewrite-format database and checks its schema version.
 SdeDatabase.create(Path("./sde.db"), tenant="tranquility")
 with SdeDatabase.open(Path("./sde.db")) as db:
-    db.import_release(directory)       # complete local download
-    result = db.sync(client)           # latest release, incremental
-    freshness = db.freshness(client)   # compare without changing the database
+    db.import_release(directory)  # complete local download
+    result = db.sync(client)  # latest release, incremental
+    freshness = db.freshness(client)  # compare without changing the database
     local_releases = db.list_releases()
-    current = db.get_release()         # or get_release(release="...")
-    datasets = db.list_datasets()      # or list_datasets(release="...")
-    schema = db.get_schema("types")    # or get_schema("types", release="...")
+    current = db.get_release()  # or get_release(release="...")
+    datasets = db.list_datasets()  # or list_datasets(release="...")
+    schema = db.get_schema("types")  # or get_schema("types", release="...")
     count = db.count("types")
     record = db.get_record("types", 587)
     page = db.get_records("types", limit=50, offset=0)

@@ -6,6 +6,14 @@ integrity/selection failures so callers can handle a specific condition or
 report all expected operation errors at the CLI boundary.
 """
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pfmsoft.eve_sd.model_generation.models import (
+        ModelExerciseReport,
+        ModelGenerationResult,
+    )
+
 
 class SdeError(Exception):
     """Base exception for eve-sd operations."""
@@ -65,3 +73,38 @@ class ReleaseIntegrityError(DatabaseError):
 
 class TenantMismatchError(DatabaseError):
     """A database is bound to a different tenant."""
+
+
+class FileStoreError(SdeError):
+    """A directory-backed file-store operation failed."""
+
+
+class FileStoreFormatError(FileStoreError):
+    """A file store has an unsupported or malformed on-disk format."""
+
+
+class FileStoreIntegrityError(FileStoreError):
+    """A file-store release or asset is missing or fails integrity checks."""
+
+
+class FileStoreNotFoundError(FileStoreError):
+    """A requested release or dataset is not present in the file store."""
+
+
+class FileStoreTenantMismatchError(FileStoreError):
+    """A file store is bound to a different tenant."""
+
+
+class ModelExerciseError(SdeError):
+    """Generated files were preserved, but exercising found failures."""
+
+    def __init__(
+        self, *, result: ModelGenerationResult, report: ModelExerciseReport
+    ) -> None:
+        """Expose the completed diagnostic report and generation result."""
+        self.result = result
+        self.report = report
+        super().__init__(
+            f"Model exercising found {len(report.failures)} failure(s). "
+            f"Generated files were preserved. Report: {result.exercise_report_path}"
+        )

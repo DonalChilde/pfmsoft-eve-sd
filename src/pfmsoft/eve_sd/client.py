@@ -6,7 +6,6 @@ an existing release directory is never overwritten. Network retries are
 bounded, and asset downloads use a configurable concurrency limit.
 """
 
-import os
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -38,6 +37,7 @@ from pfmsoft.eve_sd.settings import (
     SERVICE_ROOT_URL,
     USER_AGENT,
 )
+from pfmsoft.eve_sd.storage import publish_directory
 
 ProgressCallback = Callable[[DownloadProgress], None]
 
@@ -204,7 +204,7 @@ class SdeClient:
                 raise FileExistsError(
                     f"Release destination already exists: {destination}"
                 )
-            os.rename(staging, destination)
+            publish_directory(staging, destination)
         return destination
 
     def _download_sync_release(

@@ -26,7 +26,6 @@ SDE test data lives in `tests/resources/sde_data/`:
 Import test data like:
 ```python
 from importlib.resources import files as resource_files
-
 ```
 
 ## Conftest & Fixtures

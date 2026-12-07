@@ -1,10 +1,10 @@
 """Typer adapters for local SDE database operations.
 
-``db init`` is the only command that creates a database file; it creates
-missing parent directories and refuses to replace an existing path. All other
-commands open an existing database. Results are JSON on stdout and expected
-operation errors are diagnostics on stderr. Query release selectors default
-to the current snapshot; ``--release`` selects a retained historical snapshot.
+``db init`` creates an empty database and ``db create`` creates a seeded one.
+Both refuse to replace an existing path. Other commands open an existing
+database. Results are JSON on stdout and expected operation errors are
+diagnostics on stderr. Query release selectors default to the current
+snapshot; ``--release`` selects a retained historical snapshot.
 """
 
 from pathlib import Path
@@ -12,13 +12,16 @@ from typing import Annotated
 
 import typer
 
-from pfmsoft.eve_sd import SdeClient, SdeDatabase
+from pfmsoft.eve_sd import SdeDatabase
+from pfmsoft.eve_sd.cli.model_generation import generate_models
 from pfmsoft.eve_sd.cli.output import (
     DEFAULT_INDENT,
     IndentOption,
     report_errors,
+    show_download_progress,
     write_json,
 )
+from pfmsoft.eve_sd.cli.storage import SourceOption, release_source
 from pfmsoft.eve_sd.errors import InvalidRecordKeyError
 from pfmsoft.eve_sd.settings import DEFAULT_TENANT
 
@@ -47,68 +50,70 @@ def init(
     The database API creates missing parent directories. The JSON result
     reports the resolved tenant and destination path.
     """
-    with report_errors(), SdeDatabase.create(db, tenant=tenant) as database:
+    with report_errors(), SdeDatabase.init(db, tenant=tenant) as database:
         write_json(
             {"database": str(database.path), "tenant": database.tenant}, indent=indent
         )
 
 
-@app.command(name="import")
-def import_release(
+@app.command()
+def create(
     db: DatabaseOption,
-    source: Annotated[
-        Path,
-        typer.Option(
-            "--from",
-            help="Directory containing a complete downloaded release.",
-            file_okay=False,
-        ),
-    ],
+    tenant: Annotated[
+        str, typer.Option("--tenant", help="Tenant the database will contain.")
+    ] = DEFAULT_TENANT,
+    download: Annotated[
+        bool, typer.Option("--download", help="Download the latest release.")
+    ] = False,
+    source: SourceOption = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Import a complete release from local files without contacting the service.
-
-    The database must already exist, and ``--from`` must point to a complete
-    release download. Validation and publication are atomic; stdout contains
-    the dataset change summary. The download's tenant cannot be verified;
-    a warning is emitted on stderr before importing.
-    """
-    with report_errors(), SdeDatabase.open(db) as database:
-        typer.echo(
-            "Warning: The download's tenant cannot be verified. "
-            f"Ensure it matches the database tenant {database.tenant!r}.",
-            err=True,
-        )
-        write_json(database.import_release(source), indent=indent)
+    """Create and seed a database from a download or a local release."""
+    with report_errors():
+        if download == (source is not None):
+            raise ValueError("Choose exactly one source: --download or --from PATH.")
+        with release_source(tenant, directory=source) as selected:
+            with SdeDatabase.create(
+                db, tenant=tenant, source=selected, progress=show_download_progress
+            ) as database:
+                write_json(
+                    {
+                        "database": str(database.path),
+                        "tenant": database.tenant,
+                        "release_id": database.get_release().release_id,
+                    },
+                    indent=indent,
+                )
 
 
 @app.command()
 def sync(
     db: DatabaseOption,
+    source: SourceOption = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Synchronize the latest release and emit only its JSON change report."""
-    with (
-        report_errors(),
-        SdeDatabase.open(db) as database,
-        SdeClient(tenant=database.tenant) as client,
-    ):
-        write_json(database.sync(client), indent=indent)
+    """Synchronize remote latest or a complete local release."""
+    with report_errors(), SdeDatabase.open(db) as database:
+        with release_source(database.tenant, directory=source) as selected:
+            write_json(
+                database.sync(selected, progress=show_download_progress), indent=indent
+            )
 
 
 @app.command()
-def freshness(db: DatabaseOption, indent: IndentOption = DEFAULT_INDENT) -> None:
-    """Compare local current data versions with remote latest without syncing.
+def freshness(
+    db: DatabaseOption,
+    source: SourceOption = None,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Compare current data versions with remote latest or a local manifest.
 
     The result reports dataset membership and version changes. It does not
-    compare remote schemas or modify the database.
+    compare schemas or modify the database.
     """
-    with (
-        report_errors(),
-        SdeDatabase.open(db) as database,
-        SdeClient(tenant=database.tenant) as client,
-    ):
-        write_json(database.freshness(client), indent=indent)
+    with report_errors(), SdeDatabase.open(db) as database:
+        with release_source(database.tenant, directory=source) as selected:
+            write_json(database.freshness(selected), indent=indent)
 
 
 @app.command()
@@ -158,6 +163,67 @@ def schema(
     """Show the complete stored upstream JSON schema for one dataset."""
     with report_errors(), SdeDatabase.open(db) as database:
         write_json(database.get_schema(dataset, release=release), indent=indent)
+
+
+@app.command()
+def models(
+    db: DatabaseOption,
+    output: Annotated[
+        Path,
+        typer.Option("--to", help="Directory for generated packages.", file_okay=False),
+    ],
+    formats: Annotated[
+        list[str],
+        typer.Option("--format", help="Model format; repeat for multiple formats."),
+    ],
+    datasets: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--dataset", help="Dataset to generate; repeat to select multiple."
+        ),
+    ] = None,
+    release: ReleaseOption = None,
+    overwrite: Annotated[
+        bool, typer.Option("--overwrite", help="Replace existing generated files.")
+    ] = False,
+    exercise: Annotated[
+        bool,
+        typer.Option(
+            "--exercise", help="Time full dataset reads and verify generated models."
+        ),
+    ] = False,
+    exercise_repeat: Annotated[
+        int | None,
+        typer.Option(
+            "--exercise-repeat", min=1, help="Trials per dataset; requires --exercise."
+        ),
+    ] = None,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Generate self-contained model packages for a retained release.
+
+    With --exercise, an isolated worker reads every selected dataset once
+    without conversion and once per selected format per trial. It verifies
+    counts, keys, model types, and normalized record values outside the timed
+    reads. TypedDict converters are identity casts, not validation.
+
+    With --exercise, the command writes model-exercise.json alongside the models.
+    Failed checks produce a nonzero exit while preserving the report and models.
+    Timings include SQLite retrieval, JSON decoding, and conversion, but not
+    verification; they are exploratory rather than cold-cache benchmarks.
+    """
+    with report_errors(), SdeDatabase.open(db) as database:
+        generate_models(
+            database,
+            output=output,
+            formats=formats,
+            datasets=datasets,
+            release=release,
+            overwrite=overwrite,
+            exercise=exercise,
+            exercise_repeat=exercise_repeat,
+            indent=indent,
+        )
 
 
 @app.command()

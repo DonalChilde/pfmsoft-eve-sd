@@ -7,20 +7,34 @@ operations that publish or prune snapshots use transactions so readers do not
 observe partially applied releases.
 """
 
-from __future__ import annotations
-
+import os
 import sqlite3
 from collections.abc import Callable
 from importlib.resources import files
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import TracebackType
-from typing import TYPE_CHECKING, Self
+from typing import Self, overload
 
-from pfmsoft.eve_sd import freshness, history, importer, queries, rollback, sync
+from pfmsoft.eve_sd import model_generation
+from pfmsoft.eve_sd.client import SdeClient
+from pfmsoft.eve_sd.database import (
+    freshness,
+    history,
+    importer,
+    queries,
+    rollback,
+    sync,
+)
 from pfmsoft.eve_sd.errors import (
     DatabaseError,
     DatabaseFormatError,
     TenantMismatchError,
+)
+from pfmsoft.eve_sd.model_generation import (
+    ModelExerciseOptions,
+    ModelFormat,
+    ModelGenerationResult,
 )
 from pfmsoft.eve_sd.models import (
     DatasetSummary,
@@ -32,9 +46,7 @@ from pfmsoft.eve_sd.models import (
     RetainReleaseRangeResult,
     RollbackResult,
 )
-
-if TYPE_CHECKING:
-    from pfmsoft.eve_sd.client import SdeClient
+from pfmsoft.eve_sd.storage import local_release
 
 DATABASE_VERSION = 2
 """SQLite ``user_version`` required by this database implementation."""
@@ -49,14 +61,17 @@ def load_database_schema() -> str:
         The SQL source used to initialize a new database.
     """
     return (
-        files("pfmsoft.eve_sd").joinpath(_SCHEMA_RESOURCE).read_text(encoding="utf-8")
+        files("pfmsoft.eve_sd.database")
+        .joinpath(_SCHEMA_RESOURCE)
+        .read_text(encoding="utf-8")
     )
 
 
 class SdeDatabase:
     """An open connection to one tenant's rewrite-format SDE database.
 
-    Use :meth:`create` for a new empty database or :meth:`open` for an existing
+    Use :meth:`init` for an empty database, :meth:`create` for a seeded one,
+    or :meth:`open` for an existing
     one. The connection is not opened implicitly by other methods; callers
     should use the object as a context manager or call :meth:`close`.
     """
@@ -68,7 +83,7 @@ class SdeDatabase:
         self.connection = connection
 
     @classmethod
-    def create(cls, path: Path, *, tenant: str) -> Self:
+    def init(cls, path: Path, *, tenant: str) -> Self:
         """Create a new empty database using the current format.
 
         Args:
@@ -122,6 +137,50 @@ class SdeDatabase:
             raise DatabaseError(
                 f"Could not create database at {database_path}: {error}"
             ) from error
+
+    @classmethod
+    def create(
+        cls,
+        path: Path,
+        *,
+        tenant: str,
+        source: Path | SdeClient,
+        progress: Callable[[DownloadProgress], None] | None = None,
+    ) -> Self:
+        """Create and seed a database without exposing an incomplete destination.
+
+        Args:
+            path: Destination database path.
+            tenant: Tenant associated with the database.
+            source: Complete release directory or caller-owned tenant client.
+            progress: Optional callback for online asset downloads.
+
+        Returns:
+            An open database connection to the published destination.
+        """
+        destination = path.expanduser().absolute()
+        if destination.exists() or destination.is_symlink():
+            raise FileExistsError(f"Database already exists: {destination}")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(
+            prefix=f".{destination.name}.", dir=destination.parent
+        ) as tmp:
+            staged = Path(tmp) / destination.name
+            with cls.init(staged, tenant=tenant) as database:
+                database.sync(source, progress=progress)
+                try:
+                    database.connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                except sqlite3.Error as error:
+                    raise DatabaseError(
+                        "Could not checkpoint staged database."
+                    ) from error
+            os.link(staged, destination)
+            try:
+                return cls.open(destination, tenant=tenant)
+            except DatabaseError, OSError:
+                if os.path.samestat(staged.stat(), destination.stat()):
+                    destination.unlink()
+                raise
 
     @classmethod
     def open(cls, path: Path, *, tenant: str | None = None) -> Self:
@@ -183,42 +242,21 @@ class SdeDatabase:
         """Close the database connection."""
         self.connection.close()
 
-    def import_release(self, directory: Path) -> ImportSummary:
-        """Validate and atomically import a complete downloaded release.
-
-        The download does not identify its tenant. Callers must ensure that it
-        was obtained for this database's tenant before importing it.
-
-        Args:
-            directory: Directory containing the release manifest, JSONL files,
-                and record schemas.
-
-        Returns:
-            Release ID and dataset changes relative to the previous current
-            snapshot.
-
-        Raises:
-            ReleaseImportError: If the release is incomplete, invalid, or older
-                than the active snapshot.
-            IncompatibleSchemaError: If a schema change conflicts with indexes
-                for reused dataset content.
-            DatabaseError: If publishing the validated release fails.
-        """
-        return importer.import_release(self, directory)
-
     def sync(
         self,
-        client: SdeClient,
+        source: Path | SdeClient,
         *,
         progress: Callable[[DownloadProgress], None] | None = None,
     ) -> ImportSummary:
-        """Incrementally synchronize the latest release for this database.
+        """Synchronize from a complete local release or a client's remote latest.
 
         If content selected for reuse is removed during sync, the operation
         fails without publishing the release. Retry to download the missing data.
+        Local sources must contain all assets; their tenant cannot be verified.
+        Existing dataset versions are reused without checking incoming records.
 
         Args:
-            client: HTTP client configured for the database tenant.
+            source: Complete downloaded release directory or tenant-bound client.
             progress: Optional callback invoked after a downloaded asset
                 completes.
 
@@ -233,13 +271,20 @@ class SdeDatabase:
                 invalid or older than the active snapshot.
             DatabaseError: If atomic publication fails.
         """
-        return sync.sync_database(self, client, progress=progress)
+        match source:
+            case Path():
+                local_release(source, complete=True)
+                return importer.import_sync_release(self, source, complete=True)
+            case SdeClient():
+                return sync.sync_database(self, source, progress=progress)
+            case _:
+                raise TypeError("source must be a Path or SdeClient.")
 
-    def freshness(self, client: SdeClient) -> FreshnessReport:
-        """Compare the local current release with remote latest without syncing.
+    def freshness(self, source: Path | SdeClient) -> FreshnessReport:
+        """Compare the local current release with a target without syncing.
 
         Args:
-            client: HTTP client configured for the database tenant.
+            source: Local release directory or client for the database tenant.
 
         Returns:
             Local and remote release metadata with per-dataset changes. An
@@ -252,7 +297,7 @@ class SdeDatabase:
             ManifestError: If the remote manifest is invalid.
             DatabaseError: If local release metadata cannot be read or verified.
         """
-        return freshness.compare_freshness(self, client)
+        return freshness.compare_freshness(self, source)
 
     def list_releases(self) -> list[ReleaseSummary]:
         """List retained releases newest first.
@@ -339,6 +384,49 @@ class SdeDatabase:
         """
         return queries.get_schema(self, dataset, release=release)
 
+    def generate_models(
+        self,
+        *,
+        output: Path,
+        formats: tuple[ModelFormat, ...],
+        datasets: tuple[str, ...] | None = None,
+        release: str | None = None,
+        overwrite: bool = False,
+        exercise: ModelExerciseOptions | None = None,
+    ) -> ModelGenerationResult:
+        """Generate model packages for the selected retained release.
+
+        Args:
+            output: Directory in which format-specific packages are written.
+            formats: One or more explicitly selected model formats.
+            datasets: Dataset names, or ``None`` for every dataset.
+            release: Retained release ID, or ``None`` for current.
+            overwrite: Whether to replace existing generated target files.
+            exercise: Optional full-dataset timing and verification settings.
+
+        Returns:
+            The resolved release, formats, generated paths, and optional exercise report.
+
+        Raises:
+            ValueError: If generation inputs are invalid or exercising cannot safely start.
+            FileExistsError: If a target already exists and overwrite is false.
+            OSError: If the output cannot be written.
+            DatabaseError: If the selected release or its schemas cannot be read.
+            ModelExerciseError: If exercising fails; includes files and report.
+            RuntimeError: If the exercise worker fails unexpectedly.
+        """
+        if exercise is not None and self.connection.in_transaction:
+            raise ValueError("Cannot exercise models during an active transaction.")
+        return model_generation.generate_models(
+            self,
+            output=output,
+            formats=formats,
+            datasets=datasets,
+            release=release,
+            overwrite=overwrite,
+            exercise=exercise,
+        )
+
     def count(
         self,
         dataset: str,
@@ -365,13 +453,44 @@ class SdeDatabase:
         """
         return queries.count(self, dataset, release=release)
 
+    @overload
     def get_record(
         self,
         dataset: str,
         key: int | str,
         *,
         release: str | None = None,
-    ) -> dict[str, object] | None:
+        converter: None = None,
+    ) -> dict[str, object] | None: ...
+
+    @overload
+    def get_record[T](
+        self,
+        dataset: str,
+        key: int | str,
+        *,
+        release: str | None = None,
+        converter: Callable[[dict[str, object]], T],
+    ) -> T | None: ...
+
+    @overload
+    def get_record[T](
+        self,
+        dataset: str,
+        key: int | str,
+        *,
+        release: str | None = None,
+        converter: Callable[[dict[str, object]], T] | None,
+    ) -> dict[str, object] | T | None: ...
+
+    def get_record[T](
+        self,
+        dataset: str,
+        key: int | str,
+        *,
+        release: str | None = None,
+        converter: Callable[[dict[str, object]], T] | None = None,
+    ) -> dict[str, object] | T | None:
         """Get one record using the dataset's declared key type.
 
         ``None`` selects the current release. A missing key returns ``None``;
@@ -383,9 +502,11 @@ class SdeDatabase:
             dataset: Dataset name.
             key: Integer or string key matching the dataset's declared type.
             release: Retained release ID, or ``None`` for current.
+            converter: Optional callable applied to a found decoded record.
+                Exceptions from the callable propagate to the caller.
 
         Returns:
-            The decoded record, or ``None`` when the key is absent.
+            The decoded or converted record, or ``None`` when the key is absent.
 
         Raises:
             ReleaseNotFoundError: If no current release exists or the selected
@@ -395,15 +516,49 @@ class SdeDatabase:
                 SQLite's signed 64-bit integer range.
             ReleaseIntegrityError: If stored record or metadata is corrupt.
         """
-        return queries.get_record(self, dataset, key, release=release)
+        record = queries.get_record(self, dataset, key, release=release)
+        if record is None or converter is None:
+            return record
+        return converter(record)
 
+    @overload
     def get_records(
         self,
         dataset: str,
         *,
         release: str | None = None,
         published: bool | None = None,
-    ) -> list[tuple[int | str, dict[str, object]]]:
+        converter: None = None,
+    ) -> list[tuple[int | str, dict[str, object]]]: ...
+
+    @overload
+    def get_records[T](
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        published: bool | None = None,
+        converter: Callable[[dict[str, object]], T],
+    ) -> list[tuple[int | str, T]]: ...
+
+    @overload
+    def get_records[T](
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        published: bool | None = None,
+        converter: Callable[[dict[str, object]], T] | None,
+    ) -> list[tuple[int | str, dict[str, object]]] | list[tuple[int | str, T]]: ...
+
+    def get_records[T](
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        published: bool | None = None,
+        converter: Callable[[dict[str, object]], T] | None = None,
+    ) -> list[tuple[int | str, dict[str, object]]] | list[tuple[int | str, T]]:
         """Get matching records in a dataset as ordered ``(key, record)`` pairs.
 
         ``None`` selects the current release. The complete result is loaded
@@ -417,9 +572,12 @@ class SdeDatabase:
             release: Retained release ID, or ``None`` for current.
             published: ``True`` or ``False`` to filter by publication status,
                 or ``None`` to include all records.
+            converter: Optional callable applied to each decoded record.
+                Exceptions from the callable propagate to the caller.
 
         Returns:
-            Matching ``(key, decoded_record)`` pairs in key order.
+            Matching ``(key, record)`` pairs in key order; records are converted
+            when a converter is supplied.
 
         Raises:
             ValueError: If ``published`` is invalid or the selected dataset
@@ -429,8 +587,14 @@ class SdeDatabase:
             DatasetNotFoundError: If the dataset is absent from the snapshot.
             ReleaseIntegrityError: If stored record or metadata is corrupt.
         """
-        return queries.get_records(self, dataset, release=release, published=published)
+        records = queries.get_records(
+            self, dataset, release=release, published=published
+        )
+        if converter is None:
+            return records
+        return [(key, converter(record)) for key, record in records]
 
+    @overload
     def get_paged_records(
         self,
         dataset: str,
@@ -439,7 +603,43 @@ class SdeDatabase:
         limit: int = 100,
         offset: int = 0,
         published: bool | None = None,
-    ) -> list[tuple[int | str, dict[str, object]]]:
+        converter: None = None,
+    ) -> list[tuple[int | str, dict[str, object]]]: ...
+
+    @overload
+    def get_paged_records[T](
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        published: bool | None = None,
+        converter: Callable[[dict[str, object]], T],
+    ) -> list[tuple[int | str, T]]: ...
+
+    @overload
+    def get_paged_records[T](
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        published: bool | None = None,
+        converter: Callable[[dict[str, object]], T] | None,
+    ) -> list[tuple[int | str, dict[str, object]]] | list[tuple[int | str, T]]: ...
+
+    def get_paged_records[T](
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        published: bool | None = None,
+        converter: Callable[[dict[str, object]], T] | None = None,
+    ) -> list[tuple[int | str, dict[str, object]]] | list[tuple[int | str, T]]:
         """Get an ordered page of ``(key, record)`` pairs.
 
         ``None`` selects the current release. Keys are sorted using SQLite's
@@ -455,9 +655,12 @@ class SdeDatabase:
             offset: Number of matching ordered records to skip.
             published: ``True`` or ``False`` to filter by publication status,
                 or ``None`` to include all records.
+            converter: Optional callable applied to each decoded record.
+                Exceptions from the callable propagate to the caller.
 
         Returns:
-            A list of ``(key, decoded_record)`` pairs.
+            A list of ``(key, record)`` pairs; records are converted when a
+            converter is supplied.
 
         Raises:
             ValueError: If pagination or ``published`` is invalid, or the
@@ -467,7 +670,7 @@ class SdeDatabase:
             DatasetNotFoundError: If the dataset is absent from the snapshot.
             ReleaseIntegrityError: If stored record or metadata is corrupt.
         """
-        return queries.get_paged_records(
+        records = queries.get_paged_records(
             self,
             dataset,
             release=release,
@@ -475,6 +678,9 @@ class SdeDatabase:
             offset=offset,
             published=published,
         )
+        if converter is None:
+            return records
+        return [(key, converter(record)) for key, record in records]
 
     def rollback(self, *, release: str) -> RollbackResult:
         """Atomically activate an earlier retained release.
