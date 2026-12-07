@@ -134,8 +134,8 @@ def test_cli_generates_and_exercises_all_formats(tmp_path: Path) -> None:
         },
     )
     database_path = tmp_path / "sde.sqlite"
-    with SdeDatabase.create(database_path, tenant="test") as database:
-        database.import_release(release)
+    with SdeDatabase.init(database_path, tenant="test") as database:
+        database.sync(release)
     output = tmp_path / "output"
     result = subprocess.run(
         [

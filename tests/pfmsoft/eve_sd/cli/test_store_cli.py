@@ -42,6 +42,62 @@ def _release(root: Path) -> Path:
     )
 
 
+def test_init_and_offline_sync_and_freshness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The store CLI initializes empty and synchronizes a local release."""
+    release = _release(tmp_path)
+    path = tmp_path / "store"
+
+    def fail_client(*args: object, **kwargs: object) -> None:
+        raise AssertionError("offline operation constructed a client")
+
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.storage.SdeClient", fail_client)
+    init = runner.invoke(app, ["store", "init", "--store", str(path)])
+    assert init.exit_code == 0, init.output
+    sync = runner.invoke(
+        app, ["store", "sync", "--store", str(path), "--from", str(release)]
+    )
+    assert sync.exit_code == 0, sync.output
+    assert json.loads(sync.stdout)["release_id"] == "release-1"
+    freshness = runner.invoke(
+        app, ["store", "freshness", "--store", str(path), "--from", str(release)]
+    )
+    assert freshness.exit_code == 0, freshness.output
+    assert json.loads(freshness.stdout)["target_release_id"] == "release-1"
+    assert "tenant cannot be verified" in freshness.stderr
+    for command in ("releases", "release", "datasets", "schema"):
+        arguments = ["store", command, "--store", str(path)]
+        if command == "schema":
+            arguments += ["--dataset", "types"]
+        result = runner.invoke(app, arguments)
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout)
+
+
+def test_store_rollback_returns_previous_and_current_ids(tmp_path: Path) -> None:
+    """CLI rollback reports both sides of the active-release change."""
+    first = _release(tmp_path)
+    second = _write_release(
+        tmp_path,
+        release_id="release-2",
+        release_date="2026-12-02T11:06:48Z",
+        tables={"types": ("v2", SCHEMA, [{"id": 2}])},
+    )
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
+    store.sync(first)
+    store.sync(second)
+    result = runner.invoke(
+        app,
+        ["store", "rollback", "--store", str(store.path), "--release", "release-1"],
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {
+        "previous_release_id": "release-2",
+        "current_release_id": "release-1",
+    }
+
+
 def test_create_imports_local_release_without_network(tmp_path: Path) -> None:
     """The --from source creates a seeded store and reports its identity."""
     release = _release(tmp_path)
@@ -116,7 +172,19 @@ def test_create_downloads_release_into_atomic_store(
         ) -> Path:
             return release
 
-    monkeypatch.setattr("pfmsoft.eve_sd.cli.store.SdeClient", FakeClient)
+    original_sync = SdeFileStore.sync
+
+    def sync_local(
+        self: SdeFileStore,
+        source: FakeClient,
+        *,
+        progress: Callable[..., object] | None = None,
+    ) -> object:
+        assert source.tenant == "test"
+        return original_sync(self, release)
+
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.storage.SdeClient", FakeClient)
+    monkeypatch.setattr(SdeFileStore, "sync", sync_local)
     destination = tmp_path / "downloaded-store"
 
     result = runner.invoke(
@@ -140,8 +208,8 @@ def test_create_downloads_release_into_atomic_store(
 
 def test_store_models_generates_without_exercise(tmp_path: Path) -> None:
     """Generate selected formats for a retained file-store release."""
-    store = SdeFileStore.create(tmp_path / "store", tenant="test")
-    store.import_release(_release(tmp_path))
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
+    store.sync(_release(tmp_path))
     output = tmp_path / "generated"
     args = [
         "store",
@@ -178,8 +246,8 @@ def test_store_models_generates_without_exercise(tmp_path: Path) -> None:
 
 def test_store_models_exercises_selected_dataset(tmp_path: Path) -> None:
     """Exercise flags produce a tagged report with progress only on stderr."""
-    store = SdeFileStore.create(tmp_path / "store", tenant="test")
-    store.import_release(_release(tmp_path))
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
+    store.sync(_release(tmp_path))
     output = tmp_path / "generated"
     result = runner.invoke(
         app,
@@ -227,8 +295,8 @@ def test_store_models_rejects_invalid_options(
     tmp_path: Path, arguments: list[str], message: str
 ) -> None:
     """Invalid generation options fail without creating output."""
-    store = SdeFileStore.create(tmp_path / "store", tenant="test")
-    store.import_release(_release(tmp_path))
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
+    store.sync(_release(tmp_path))
     output = tmp_path / "generated"
     result = runner.invoke(
         app,
@@ -255,8 +323,8 @@ def test_store_models_preserves_failed_exercise_report(tmp_path: Path) -> None:
         release_date="2026-12-01T11:07:01Z",
         tables={"types": ("v1", SCHEMA, [{"id": 1, "unexpected": True}])},
     )
-    store = SdeFileStore.create(tmp_path / "store", tenant="test")
-    store.import_release(release)
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
+    store.sync(release)
     output = tmp_path / "generated"
     result = runner.invoke(
         app,

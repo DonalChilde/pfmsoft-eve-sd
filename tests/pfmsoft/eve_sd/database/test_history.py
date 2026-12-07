@@ -144,9 +144,9 @@ def test_retain_release_range_previews_then_prunes_outside_range(
     """Preview is read-only; apply retains the inclusive range and shared data."""
     first, second, third = _three_releases(tmp_path)
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
         for release in (first, second, third):
-            database.import_release(release)
+            database.sync(release)
 
         preview = database.retain_release_range(
             current=current_id,
@@ -208,9 +208,9 @@ def test_retain_release_range_rejects_missing_or_reversed_bounds(
     """Invalid retention boundaries leave current release and history unchanged."""
     first, second, third = _three_releases(tmp_path)
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
         for release in (first, second, third):
-            database.import_release(release)
+            database.sync(release)
 
         with pytest.raises(ReleaseNotFoundError):
             database.retain_release_range(
@@ -245,9 +245,9 @@ def test_retain_release_range_rejects_corrupt_current_target(
     """A corrupt current target is not activated or used to prune history."""
     first, second, third = _three_releases(tmp_path)
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
         for release in (first, second, third):
-            database.import_release(release)
+            database.sync(release)
         database.connection.execute(
             "UPDATE releases SET manifest_json = ? WHERE release_id = ?",
             (b"{}", "20261202T110648Z"),

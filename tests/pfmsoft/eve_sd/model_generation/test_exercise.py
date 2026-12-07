@@ -113,7 +113,7 @@ def test_exercise_collects_failures_and_attempts_other_datasets(
             "valid": ("v1", SCHEMA, [good]),
         },
     )
-    imported_database.import_release(release)
+    imported_database.sync(release)
     with pytest.raises(ModelExerciseError) as caught:
         imported_database.generate_models(
             output=tmp_path / "generated",
@@ -293,7 +293,7 @@ def test_worker_uses_pinned_historical_release_and_fresh_packages(
             "types": ("v2", SCHEMA, [{"id": 22, "name": {"en": "new"}, "status": 0}])
         },
     )
-    imported_database.import_release(release)
+    imported_database.sync(release)
     checked = exercise_models(
         imported_database,
         result=old,
@@ -338,8 +338,8 @@ def test_empty_and_string_key_datasets(tmp_path: Path) -> None:
             "empty": ("v1", schema, []),
         },
     )
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="test") as database:
-        database.import_release(release)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="test") as database:
+        database.sync(release)
         result = database.generate_models(
             output=tmp_path / "generated",
             formats=("typeddict", "dataclass", "msgspec"),
@@ -462,8 +462,8 @@ def test_file_store_generates_and_exercises_models(
             ),
         },
     )
-    store = SdeFileStore.create(tmp_path / "store", tenant="test")
-    store.import_release(release)
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
+    store.sync(release)
 
     result = store.generate_models(
         output=tmp_path / "generated",
@@ -489,7 +489,7 @@ def test_file_store_verification_is_outside_conversion_timer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A separate verification pass cannot inflate the converted-read timing."""
-    store = SdeFileStore.create(tmp_path / "store", tenant="test")
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
     dataset = ExerciseDataset("types", "hash", "id", "integer", None)
     request = ExerciseRequest(
         source_kind="file_store",
@@ -549,7 +549,7 @@ def test_file_store_separate_verification_detects_failures(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed_count: bool
 ) -> None:
     """Value mismatches and records disappearing during verification fail the trial."""
-    store = SdeFileStore.create(tmp_path / "store", tenant="test")
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
     dataset = ExerciseDataset("types", "hash", "id", "integer", None)
     request = ExerciseRequest(
         source_kind="file_store",

@@ -46,11 +46,11 @@ migration of the other.
 | Stored data | Records and indexes in a SQLite file                                            | Original JSONL files and schemas in a directory         |
 | Read API    | Single records or lists of `(key, record)` pairs                                | Iterator of record dictionaries or converted objects    |
 | CLI         | `eve-sd db`                                                                     | `eve-sd store`                                          |
-| History     | Rollback and range retention                                                    | Rollback through the Python API; all releases retained  |
-| Integrity   | Import checks record keys and index-related schema metadata                     | Asset hashes recorded on ingest, checked on demand      |
+| History     | Rollback and range retention                                                    | Rollback; all releases retained                         |
+| Integrity   | New records checked for valid index keys                                        | Asset hashes recorded on ingest, checked on demand      |
 
-Neither backend performs full JSON Schema validation on import. File-store
-import does not parse every record; malformed JSONL is reported when read.
+Neither backend performs full JSON Schema validation on sync. File-store
+sync does not parse every record; malformed JSONL is reported when read.
 Model exercising performs additional conversion and value checks but is not
 full schema validation.
 
@@ -76,9 +76,16 @@ eve-sd db datasets --db ./data/sde.db
 eve-sd db get --db ./data/sde.db --dataset types --key 34
 ```
 
-Each database is bound to the tenant chosen at initialization. `db init` creates
-missing parent directories but refuses to replace an existing path; all other
-database commands require an existing database.
+Each database is bound to the tenant chosen at initialization. Alternatively,
+create and seed a database in one operation:
+
+```bash
+eve-sd db create --db ./data/sde.db --tenant tranquility --download
+```
+
+Both `init` and `create` refuse to replace an existing path. `init` leaves an
+empty target; `create` stages the seeded target and publishes it only on success.
+Seeded database `create` requires hard-link support in the destination filesystem.
 
 `db sync` fetches the latest manifest and all schemas, but downloads JSONL only
 for dataset versions not already stored. It validates and publishes the release
@@ -107,25 +114,34 @@ Subsequent syncs download changed dataset versions and reuse unchanged files.
 The store keeps published releases and uses a current-release pointer; it has
 no automatic retention or garbage collection. Treat the store as
 single-writer: concurrent mutations are not supported.
+Publishing a new file-store release or complete download requires an atomic
+no-replace directory rename (supported on Linux, macOS, and Windows when the
+filesystem provides it); unsupported platforms or filesystems report an error.
 
-Use the [file-store Python API](#file-store-python-api) to inspect releases,
-access paths, and iterate records. The CLI does not offer indexed queries,
-record counts, publication filtering, paging, or history management for the
-file store.
+Use `store releases`, `release`, `datasets`, `schema`, `freshness`, and
+`rollback` to inspect and manage releases. The
+[file-store Python API](#file-store-python-api) also provides asset paths and
+record iterators. The file store does not offer indexed queries, record counts,
+publication filtering, paging, or range retention.
 
-### Download and import separately
+### Download and sync separately
 
-To keep a complete download for offline import into either backend, use fresh
+To keep a complete download for offline sync into either backend, use fresh
 destination paths:
 
 ```bash
 eve-sd download --to ./downloads --release latest --tenant tranquility
 # Substitute the release ID returned by download.
-eve-sd db init --db ./data/sde.db --tenant tranquility
-eve-sd db import --db ./data/sde.db --from ./downloads/RELEASE_ID
-# Alternatively, create a file store from the same download:
+eve-sd db create --db ./data/sde.db --tenant tranquility \
+  --from ./downloads/RELEASE_ID
 eve-sd store create --store ./data/sde-store --tenant tranquility \
   --from ./downloads/RELEASE_ID
+# Update existing targets from another complete release:
+eve-sd db sync --db ./data/sde.db --from ./downloads/RELEASE_ID
+eve-sd store sync --store ./data/sde-store --from ./downloads/RELEASE_ID
+# Compare the downloaded manifest without modifying either target:
+eve-sd db freshness --db ./data/sde.db --from ./downloads/RELEASE_ID
+eve-sd store freshness --store ./data/sde-store --from ./downloads/RELEASE_ID
 ```
 
 The download contains every dataset and schema:
@@ -137,10 +153,19 @@ downloads/RELEASE_ID/
   schemas/DATASET.schema.json
 ```
 
-Download and import stage releases before publication and do not overwrite
-existing release directories. A downloaded directory does not identify its
-tenant, so offline import cannot verify it. Ensure it matches the tenant
-assigned to the database or store; the CLI warns on stderr.
+Offline sync requires every declared data and schema file, even for unchanged
+versions. Freshness reads only the manifest and compares dataset membership
+and versions, not schemas or records. Both offline operations make no network
+requests. A downloaded directory does not identify its tenant, so ensure it
+matches the target tenant; the CLI warns on stderr.
+
+Freshness reports use `target_release_id`, `target_build_number`, and
+per-dataset `target_version` for either a local or remote target.
+
+Sync reuses unchanged dataset versions without checking their incoming record
+contents. It rejects older releases; use `rollback` for an earlier retained
+release. After rollback, sync can reactivate a newer retained release when its
+manifest and schemas match.
 
 ### Query SQLite data
 
@@ -169,7 +194,7 @@ format and behavior are unchanged. Result types and exceptions remain in the
 root `models` and `errors` modules.
 
 Direct imports of the former root helper modules `queries`, `importer`, `sync`,
-`freshness`, `rollback`, `history`, and `release_dates` must now use
+`rollback`, `history`, and `release_dates` must now use
 `pfmsoft.eve_sd.database.<module>`. No compatibility aliases are provided.
 
 ### Generate application models
@@ -389,15 +414,14 @@ responsibility; eve-sd does not enforce it.
 ### Output and settings
 
 Commands write JSON results to stdout; errors and download progress go to
-stderr. `db sync` does not report download progress, so its stdout can be
-redirected directly to a JSON file:
+stderr, so stdout can be redirected directly to a JSON file:
 
 ```bash
 eve-sd db sync --db ./data/sde.db > sync-report.json
 eve-sd download --to ./downloads --quiet
 ```
 
-Use `--quiet` or `-q` to suppress download progress. Commands producing JSON
+Use `--quiet` or `-q` on `download` to suppress its progress. Commands producing JSON
 accept `--indent`: the default is 2 spaces, `--indent 0` produces a single
 line with separator spaces, and a negative value such as `--indent -1`
 produces compact JSON. Run `eve-sd COMMAND --help` for command options.
@@ -429,7 +453,7 @@ from pfmsoft.eve_sd import SdeClient, SdeDatabase
 
 with SdeClient() as client:
     print(client.list_releases())
-    with SdeDatabase.create(Path("./data/sde.db"), tenant=client.tenant) as db:
+    with SdeDatabase.init(Path("./data/sde.db"), tenant=client.tenant) as db:
         report = db.sync(client)
         print(report.release_id, report.added, report.changed)
         print(db.freshness(client))
@@ -438,11 +462,11 @@ with SdeClient() as client:
         print(db.get_paged_records("types", limit=10))
 ```
 
-To download and import separately, call `client.download_release(Path("./downloads"))`
-and pass the returned path to `db.import_release(...)`. Both download and sync
+To download and sync separately, call `client.download_release(Path("./downloads"))`
+and pass the returned path to `db.sync(...)`. Both download and sync
 accept an optional `progress` callback receiving `DownloadProgress` events.
 The caller must ensure a downloaded release belongs to the database's tenant;
-offline import cannot verify this. If concurrent retention removes data selected
+offline sync cannot verify this. If concurrent retention removes data selected
 for reuse during sync, retry the failed sync to download the missing data.
 An injected HTTP client remains caller-owned; eve-sd sets its User-Agent per
 request without changing the injected client's default headers.
@@ -484,24 +508,24 @@ value alone. Without a converter, the methods continue to return dictionaries.
 Release snapshots reference dataset content by dataset and upstream data
 version. The upstream version is authoritative: already-stored content is
 reused without comparing or integrity-checking its records. Schemas are stored
-separately because a data version does not identify a schema. Import and sync
-validate the manifest, required files, schema fields used for indexing, and
-record keys before publishing. They do not perform full JSON Schema validation.
+separately because a data version does not identify a schema. Sync validates
+the manifest, required files, schema fields used for indexing, and newly
+ingested record keys before publishing; reused records are not revalidated.
+It does not perform full JSON Schema validation.
 All records are retained, including unpublished records. Publication filtering
 is available through the Python record-listing methods.
 
 ### File-store Python API
 
 Create an empty store and sync it, or use `SdeFileStore.open(path)` for an
-existing store. Unlike CLI `store create`, Python `create()` only creates the
-empty store; the following `sync()` supplies its first release:
+existing store:
 
 ```python
 from pathlib import Path
 
 from pfmsoft.eve_sd import SdeClient, SdeFileStore
 
-store = SdeFileStore.create(Path("./data/sde-store"), tenant="tranquility")
+store = SdeFileStore.init(Path("./data/sde-store"), tenant="tranquility")
 with SdeClient(tenant=store.tenant) as client:
     report = store.sync(client)
     print(report.release_id, report.added, report.changed)
@@ -516,11 +540,12 @@ for record in store.iter_records("types"):
     print(record)
 ```
 
-For an offline import into an empty store, use
-`store.import_release(Path("./downloads/RELEASE_ID"))` instead of `sync()`.
-The caller must ensure the download belongs to the store's tenant. Both
-`sync()` and `import_release()` publish a release as current; `sync()` accepts
-an optional `progress` callback receiving `DownloadProgress` events.
+Pass a downloaded directory to `store.sync(Path("./downloads/RELEASE_ID"))`
+for offline updates. Both backends also provide seeded `create(path, *,
+tenant=..., source=...)`, accepting a local path or caller-owned `SdeClient`,
+and `freshness(source)` for metadata-only comparisons. The caller must ensure
+the download belongs to the target tenant. Online `sync()` accepts an optional
+`progress` callback receiving `DownloadProgress` events.
 
 `iter_records()` decodes one JSON object at a time in file order. It returns
 dictionaries by default; pass a converter to yield converted objects instead.
@@ -545,8 +570,9 @@ command or API in this version.
 File-store snapshots consist of the original release manifest, JSONL datasets,
 schemas, and local metadata under the store directory. Reused assets may live
 in an earlier release directory; do not edit or remove those files while using
-the store. Newly imported or downloaded assets are hashed once. Ordinary
-iteration does not re-hash them. To check for later corruption, run
+the store. Newly imported or downloaded assets are hashed once. Sync checks
+the stored digest before reusing a schema, but does not re-hash reused data.
+Ordinary iteration does not re-hash assets. To check for later corruption, run
 `store.verify()` or use the CLI `store verify`; add `release=` and/or
 `dataset=` to narrow the check. Verification reads the selected data and
 schema assets in full and checks their recorded sizes and SHA-256 digests.

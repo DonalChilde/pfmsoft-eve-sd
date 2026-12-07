@@ -143,8 +143,8 @@ def imported_database(tmp_path: Path) -> Iterator[SdeDatabase]:
             ),
         },
     )
-    database = SdeDatabase.create(tmp_path / "sde.db", tenant="test")
-    database.import_release(release)
+    database = SdeDatabase.init(tmp_path / "sde.db", tenant="test")
+    database.sync(release)
     yield database
     database.close()
 
@@ -293,7 +293,7 @@ def test_generated_metadata_uses_selected_release(
         release_date="2026-12-02T04:06:48.123456-07:00",
         tables={"types": ("v2", SCHEMA, [{"id": 2, "name": {"en": "x"}, "status": 0}])},
     )
-    imported_database.import_release(release)
+    imported_database.sync(release)
     for release_id, expected_date in (
         ("release-1", "2026-12-01T11:07:01Z"),
         ("release-2", "2026-12-02T11:06:48.123456Z"),
@@ -337,7 +337,7 @@ def test_metadata_names_cannot_be_shadowed(
         release_date="2026-12-02T11:06:48Z",
         tables={name: ("v1", SCHEMA, [])},
     )
-    imported_database.import_release(release)
+    imported_database.sync(release)
     output = tmp_path / "generated"
     with pytest.raises(ValueError, match=name):
         imported_database.generate_models(output=output, formats=("typeddict",))
@@ -356,7 +356,7 @@ def test_unsupported_schema_rejected_before_writing(
         release_date="2026-12-02T11:06:48Z",
         tables={"types": ("v2", schema, [{"id": 2, "name": {"en": "x"}, "status": 0}])},
     )
-    imported_database.import_release(release)
+    imported_database.sync(release)
     output = tmp_path / "generated"
     with pytest.raises(ValueError, match=r"types.*patternProperties"):
         imported_database.generate_models(output=output, formats=("msgspec",))

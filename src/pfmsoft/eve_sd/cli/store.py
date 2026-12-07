@@ -1,13 +1,10 @@
 """Typer commands for creating and maintaining a file-backed SDE store."""
 
-import os
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Annotated
 
 import typer
 
-from pfmsoft.eve_sd import SdeClient
 from pfmsoft.eve_sd.cli.model_generation import generate_models
 from pfmsoft.eve_sd.cli.output import (
     DEFAULT_INDENT,
@@ -16,6 +13,7 @@ from pfmsoft.eve_sd.cli.output import (
     show_download_progress,
     write_json,
 )
+from pfmsoft.eve_sd.cli.storage import SourceOption, release_source
 from pfmsoft.eve_sd.file_store import SdeFileStore
 from pfmsoft.eve_sd.settings import DEFAULT_TENANT
 
@@ -27,6 +25,20 @@ StoreOption = Annotated[
 
 
 @app.command()
+def init(
+    store: StoreOption,
+    tenant: Annotated[
+        str, typer.Option("--tenant", help="Tenant associated with this store.")
+    ] = DEFAULT_TENANT,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Create an empty tenant-bound file store."""
+    with report_errors():
+        file_store = SdeFileStore.init(store, tenant=tenant)
+        write_json({"store": str(file_store.path), "tenant": tenant}, indent=indent)
+
+
+@app.command()
 def create(
     store: StoreOption,
     tenant: Annotated[
@@ -35,51 +47,22 @@ def create(
     download: Annotated[
         bool, typer.Option("--download", help="Download the latest release.")
     ] = False,
-    source: Annotated[
-        Path | None,
-        typer.Option(
-            "--from",
-            help="Import a complete release directory without network access.",
-            file_okay=False,
-            exists=True,
-        ),
-    ] = None,
+    source: SourceOption = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
     """Create and seed a store from a download or a local release directory."""
     with report_errors():
         if download == (source is not None):
             raise ValueError("Choose exactly one source: --download or --from PATH.")
-        destination = store.expanduser().resolve()
-        if destination.exists() or destination.is_symlink():
-            raise FileExistsError(f"File store already exists: {destination}")
-        destination.parent.mkdir(parents=True, exist_ok=True)
-
-        with TemporaryDirectory(
-            prefix=f".{destination.name}.", dir=destination.parent
-        ) as temporary:
-            staging = Path(temporary) / destination.name
-            file_store = SdeFileStore.create(staging, tenant=tenant)
-            if source is not None:
-                typer.echo(
-                    "Warning: The downloaded release's tenant cannot be verified. "
-                    f"Ensure it matches the selected tenant {tenant!r}.",
-                    err=True,
-                )
-                release_directory = source
-            else:
-                with SdeClient(tenant=tenant) as client:
-                    release_directory = client.download_release(
-                        Path(temporary) / "download",
-                        progress=show_download_progress,
-                    )
-            summary = file_store.import_release(release_directory)
-            os.rename(staging, destination)
+        with release_source(tenant, directory=source) as selected:
+            file_store = SdeFileStore.create(
+                store, tenant=tenant, source=selected, progress=show_download_progress
+            )
             write_json(
                 {
-                    "store": str(destination),
+                    "store": str(file_store.path),
                     "tenant": tenant,
-                    "release_id": summary.release_id,
+                    "release_id": file_store.get_release().release_id,
                 },
                 indent=indent,
             )
@@ -88,14 +71,93 @@ def create(
 @app.command()
 def sync(
     store: StoreOption,
+    source: SourceOption = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Synchronize the store to the latest release."""
+    """Synchronize remote latest or a complete local release."""
     with report_errors():
         file_store = SdeFileStore.open(store)
-        with SdeClient(tenant=file_store.tenant) as client:
-            summary = file_store.sync(client, progress=show_download_progress)
+        with release_source(file_store.tenant, directory=source) as selected:
+            summary = file_store.sync(selected, progress=show_download_progress)
         write_json(summary, indent=indent)
+
+
+@app.command()
+def freshness(
+    store: StoreOption,
+    source: SourceOption = None,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Compare current dataset versions with remote latest or a local manifest."""
+    with report_errors():
+        file_store = SdeFileStore.open(store)
+        with release_source(file_store.tenant, directory=source) as selected:
+            write_json(file_store.freshness(selected), indent=indent)
+
+
+@app.command()
+def releases(store: StoreOption, indent: IndentOption = DEFAULT_INDENT) -> None:
+    """List retained releases, newest first."""
+    with report_errors():
+        write_json(SdeFileStore.open(store).list_releases(), indent=indent)
+
+
+@app.command()
+def release(
+    store: StoreOption,
+    release: Annotated[
+        str | None,
+        typer.Option("--release", help="Retained release ID; defaults to current."),
+    ] = None,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Show the complete stored manifest for current or selected release."""
+    with report_errors():
+        write_json(SdeFileStore.open(store).get_release(release).raw, indent=indent)
+
+
+@app.command()
+def datasets(
+    store: StoreOption,
+    release: Annotated[
+        str | None,
+        typer.Option("--release", help="Retained release ID; defaults to current."),
+    ] = None,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """List dataset and schema metadata for a release."""
+    with report_errors():
+        write_json(SdeFileStore.open(store).list_datasets(release), indent=indent)
+
+
+@app.command()
+def schema(
+    store: StoreOption,
+    dataset: Annotated[str, typer.Option("--dataset", help="Dataset name.")],
+    release: Annotated[
+        str | None,
+        typer.Option("--release", help="Retained release ID; defaults to current."),
+    ] = None,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Show the stored upstream JSON schema for a dataset."""
+    with report_errors():
+        write_json(
+            SdeFileStore.open(store).get_schema(dataset, release=release), indent=indent
+        )
+
+
+@app.command()
+def rollback(
+    store: StoreOption,
+    release: Annotated[
+        str, typer.Option("--release", help="Earlier retained release to activate.")
+    ],
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Activate an earlier retained release without deleting history."""
+    with report_errors():
+        write_json(SdeFileStore.open(store).rollback(release=release), indent=indent)
 
 
 @app.command()

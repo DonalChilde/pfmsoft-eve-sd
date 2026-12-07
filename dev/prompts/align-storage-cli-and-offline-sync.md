@@ -3,9 +3,9 @@
 ## Status and goal
 
 The lifecycle, offline sync, retained-release, import removal, and offline
-freshness decisions are approved; implementation has not started. Public API
-changes are approved. Use `sync`, not `import`, for CLI updates, and align
-Python API language with the CLI where the operations have the same meaning.
+freshness decisions are implemented. Public API changes were approved. Use
+`sync`, not `import`, for CLI updates, and align Python API language with the
+CLI where the operations have the same meaning.
 
 Make the `db` and `store` command groups use the same language for the same
 operations, and let either backend synchronize from a complete, previously
@@ -18,7 +18,7 @@ storage formats and incremental remote sync behavior unless a change is
 explicitly called out below. This project is in active development: document
 intentional CLI and Python API changes, and do not add compatibility shims.
 
-## Current inventory
+## Inventory before implementation
 
 Evidence: [database CLI](../../src/pfmsoft/eve_sd/cli/db.py),
 [file-store CLI](../../src/pfmsoft/eve_sd/cli/store.py),
@@ -68,7 +68,7 @@ database nor a file store.
 
 ## Recommended CLI contract
 
-These are planned commands, not current behavior. Keep `db` and `store` as
+Keep `db` and `store` as
 distinct groups and keep `--db` versus `--store` for the different path types.
 
 ### Initialization and one-step creation
@@ -211,8 +211,9 @@ that the download's tenant cannot be verified.
 
 Change the shared `FreshnessReport` fields `remote_release_id` and
 `remote_build_number` to source-neutral `target_release_id` and
-`target_build_number`, retaining the local fields and dataset statuses. Both
-CLI commands emit that report. Document this intentional API and JSON output
+`target_build_number`, and `DatasetFreshness.remote_version` to
+`target_version`, retaining the local fields and dataset statuses. Both CLI
+commands emit that report. Document this intentional API and JSON output
 change. Freshness must not mutate storage, verify record contents, or claim
 schema equality.
 
@@ -286,9 +287,7 @@ with SdeClient(tenant="tranquility") as client:
   `sync(client)` calls continue to have the same source meaning; no deprecated
   aliases or overloads solely for compatibility.
 
-The examples are proposed API usage, not currently executable code. API
-signatures may be refined during implementation to preserve clear typing and
-resource ownership, but the operation names and source behavior should match.
+The examples use the aligned public API and its caller-owned client behavior.
 
 ## Implementation outline
 

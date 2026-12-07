@@ -1,4 +1,4 @@
-"""Compare local current data versions with the remote latest manifest.
+"""Compare local current data versions with a target release manifest.
 
 Freshness is a metadata comparison, not a sync or integrity repair. It checks
 dataset membership and upstream data versions only; it does not compare
@@ -7,67 +7,60 @@ schemas or record content. An empty local database is represented explicitly.
 
 import hashlib
 import sqlite3
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+from pfmsoft.eve_sd.client import SdeClient
 from pfmsoft.eve_sd.errors import (
     DatabaseError,
     ManifestError,
     TenantMismatchError,
 )
+from pfmsoft.eve_sd.freshness import compare_manifests
 from pfmsoft.eve_sd.metadata import parse_release_manifest
 from pfmsoft.eve_sd.models import (
-    DatasetFreshness,
     FreshnessReport,
     ReleaseManifest,
 )
+from pfmsoft.eve_sd.storage import local_release
 
 if TYPE_CHECKING:
-    from pfmsoft.eve_sd.client import SdeClient
     from pfmsoft.eve_sd.database import SdeDatabase
 
 
 def compare_freshness(
     database: SdeDatabase,
-    client: SdeClient,
+    source: Path | SdeClient,
 ) -> FreshnessReport:
-    """Fetch remote latest and classify local-to-remote dataset changes.
-
-    The client and database must use the same tenant. ``added`` and ``removed``
-    indicate membership changes; ``changed`` and ``unchanged`` compare data
-    versions. The remote schema is not compared, so ``unchanged`` does not
-    guarantee schema equivalence.
+    """Classify local-to-target dataset membership and version changes.
 
     Args:
         database: Open database whose current release is inspected.
-        client: Client configured for the same tenant.
+        source: Local release directory or client configured for the same tenant.
 
     Returns:
-        Local/remote release metadata and sorted per-dataset statuses.
+        Local/target release metadata and sorted per-dataset statuses.
 
     Raises:
         TenantMismatchError: If database and client tenants differ.
         RemoteError: If latest metadata cannot be fetched or parsed.
         DatabaseError: If stored current-release metadata is invalid.
     """
-    if database.tenant != client.tenant:
-        raise TenantMismatchError(
-            f"Database tenant is {database.tenant!r}, not client tenant "
-            f"{client.tenant!r}."
-        )
+    match source:
+        case Path():
+            _, target = local_release(source, complete=False)
+        case SdeClient():
+            if database.tenant != source.tenant:
+                raise TenantMismatchError(
+                    f"Database tenant is {database.tenant!r}, not client tenant "
+                    f"{source.tenant!r}."
+                )
+            target = source.get_release()
+        case _:
+            raise TypeError("source must be a Path or SdeClient.")
 
-    local_release_id, local_build_number, local_manifest = _load_current_manifest(
-        database
-    )
-    remote_manifest = client.get_release()
-    datasets = _compare_datasets(local_manifest, remote_manifest)
-    return FreshnessReport(
-        local_release_id=local_release_id,
-        local_build_number=local_build_number,
-        remote_release_id=remote_manifest.release_id,
-        remote_build_number=remote_manifest.build_number,
-        is_empty=local_release_id is None,
-        datasets=datasets,
-    )
+    _, _, local_manifest = _load_current_manifest(database)
+    return compare_manifests(local_manifest, target)
 
 
 def _load_current_manifest(
@@ -124,33 +117,3 @@ def _load_current_manifest(
             f"Current release {release_id!r} metadata does not match its manifest."
         )
     return release_id, build_number, manifest
-
-
-def _compare_datasets(
-    local: ReleaseManifest | None,
-    remote: ReleaseManifest,
-) -> tuple[DatasetFreshness, ...]:
-    """Classify local-to-remote dataset membership and version changes."""
-    local_tables = {} if local is None else local.tables
-    names = sorted(local_tables.keys() | remote.tables.keys())
-    changes: list[DatasetFreshness] = []
-    for name in names:
-        local_table = local_tables.get(name)
-        remote_table = remote.tables.get(name)
-        if local_table is None:
-            status = "added"
-        elif remote_table is None:
-            status = "removed"
-        elif local_table.version == remote_table.version:
-            status = "unchanged"
-        else:
-            status = "changed"
-        changes.append(
-            DatasetFreshness(
-                dataset=name,
-                status=status,
-                local_version=None if local_table is None else local_table.version,
-                remote_version=None if remote_table is None else remote_table.version,
-            )
-        )
-    return tuple(changes)

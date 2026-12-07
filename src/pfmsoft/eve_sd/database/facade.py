@@ -7,14 +7,17 @@ operations that publish or prune snapshots use transactions so readers do not
 observe partially applied releases.
 """
 
+import os
 import sqlite3
 from collections.abc import Callable
 from importlib.resources import files
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import TracebackType
-from typing import TYPE_CHECKING, Self, overload
+from typing import Self, overload
 
 from pfmsoft.eve_sd import model_generation
+from pfmsoft.eve_sd.client import SdeClient
 from pfmsoft.eve_sd.database import (
     freshness,
     history,
@@ -43,9 +46,7 @@ from pfmsoft.eve_sd.models import (
     RetainReleaseRangeResult,
     RollbackResult,
 )
-
-if TYPE_CHECKING:
-    from pfmsoft.eve_sd.client import SdeClient
+from pfmsoft.eve_sd.storage import local_release
 
 DATABASE_VERSION = 2
 """SQLite ``user_version`` required by this database implementation."""
@@ -69,7 +70,8 @@ def load_database_schema() -> str:
 class SdeDatabase:
     """An open connection to one tenant's rewrite-format SDE database.
 
-    Use :meth:`create` for a new empty database or :meth:`open` for an existing
+    Use :meth:`init` for an empty database, :meth:`create` for a seeded one,
+    or :meth:`open` for an existing
     one. The connection is not opened implicitly by other methods; callers
     should use the object as a context manager or call :meth:`close`.
     """
@@ -81,7 +83,7 @@ class SdeDatabase:
         self.connection = connection
 
     @classmethod
-    def create(cls, path: Path, *, tenant: str) -> Self:
+    def init(cls, path: Path, *, tenant: str) -> Self:
         """Create a new empty database using the current format.
 
         Args:
@@ -135,6 +137,50 @@ class SdeDatabase:
             raise DatabaseError(
                 f"Could not create database at {database_path}: {error}"
             ) from error
+
+    @classmethod
+    def create(
+        cls,
+        path: Path,
+        *,
+        tenant: str,
+        source: Path | SdeClient,
+        progress: Callable[[DownloadProgress], None] | None = None,
+    ) -> Self:
+        """Create and seed a database without exposing an incomplete destination.
+
+        Args:
+            path: Destination database path.
+            tenant: Tenant associated with the database.
+            source: Complete release directory or caller-owned tenant client.
+            progress: Optional callback for online asset downloads.
+
+        Returns:
+            An open database connection to the published destination.
+        """
+        destination = path.expanduser().absolute()
+        if destination.exists() or destination.is_symlink():
+            raise FileExistsError(f"Database already exists: {destination}")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(
+            prefix=f".{destination.name}.", dir=destination.parent
+        ) as tmp:
+            staged = Path(tmp) / destination.name
+            with cls.init(staged, tenant=tenant) as database:
+                database.sync(source, progress=progress)
+                try:
+                    database.connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                except sqlite3.Error as error:
+                    raise DatabaseError(
+                        "Could not checkpoint staged database."
+                    ) from error
+            os.link(staged, destination)
+            try:
+                return cls.open(destination, tenant=tenant)
+            except DatabaseError, OSError:
+                if os.path.samestat(staged.stat(), destination.stat()):
+                    destination.unlink()
+                raise
 
     @classmethod
     def open(cls, path: Path, *, tenant: str | None = None) -> Self:
@@ -196,42 +242,21 @@ class SdeDatabase:
         """Close the database connection."""
         self.connection.close()
 
-    def import_release(self, directory: Path) -> ImportSummary:
-        """Validate and atomically import a complete downloaded release.
-
-        The download does not identify its tenant. Callers must ensure that it
-        was obtained for this database's tenant before importing it.
-
-        Args:
-            directory: Directory containing the release manifest, JSONL files,
-                and record schemas.
-
-        Returns:
-            Release ID and dataset changes relative to the previous current
-            snapshot.
-
-        Raises:
-            ReleaseImportError: If the release is incomplete, invalid, or older
-                than the active snapshot.
-            IncompatibleSchemaError: If a schema change conflicts with indexes
-                for reused dataset content.
-            DatabaseError: If publishing the validated release fails.
-        """
-        return importer.import_release(self, directory)
-
     def sync(
         self,
-        client: SdeClient,
+        source: Path | SdeClient,
         *,
         progress: Callable[[DownloadProgress], None] | None = None,
     ) -> ImportSummary:
-        """Incrementally synchronize the latest release for this database.
+        """Synchronize from a complete local release or a client's remote latest.
 
         If content selected for reuse is removed during sync, the operation
         fails without publishing the release. Retry to download the missing data.
+        Local sources must contain all assets; their tenant cannot be verified.
+        Existing dataset versions are reused without checking incoming records.
 
         Args:
-            client: HTTP client configured for the database tenant.
+            source: Complete downloaded release directory or tenant-bound client.
             progress: Optional callback invoked after a downloaded asset
                 completes.
 
@@ -246,13 +271,20 @@ class SdeDatabase:
                 invalid or older than the active snapshot.
             DatabaseError: If atomic publication fails.
         """
-        return sync.sync_database(self, client, progress=progress)
+        match source:
+            case Path():
+                local_release(source, complete=True)
+                return importer.import_sync_release(self, source, complete=True)
+            case SdeClient():
+                return sync.sync_database(self, source, progress=progress)
+            case _:
+                raise TypeError("source must be a Path or SdeClient.")
 
-    def freshness(self, client: SdeClient) -> FreshnessReport:
-        """Compare the local current release with remote latest without syncing.
+    def freshness(self, source: Path | SdeClient) -> FreshnessReport:
+        """Compare the local current release with a target without syncing.
 
         Args:
-            client: HTTP client configured for the database tenant.
+            source: Local release directory or client for the database tenant.
 
         Returns:
             Local and remote release metadata with per-dataset changes. An
@@ -265,7 +297,7 @@ class SdeDatabase:
             ManifestError: If the remote manifest is invalid.
             DatabaseError: If local release metadata cannot be read or verified.
         """
-        return freshness.compare_freshness(self, client)
+        return freshness.compare_freshness(self, source)
 
     def list_releases(self) -> list[ReleaseSummary]:
         """List retained releases newest first.

@@ -12,8 +12,10 @@ from typing import TYPE_CHECKING, cast, overload
 
 import msgspec
 
+from pfmsoft.eve_sd.client import SdeClient
 from pfmsoft.eve_sd.codecs import METADATA_DECODER, RECORD_DECODER
 from pfmsoft.eve_sd.errors import (
+    FileStoreError,
     FileStoreFormatError,
     FileStoreIntegrityError,
     FileStoreNotFoundError,
@@ -22,17 +24,20 @@ from pfmsoft.eve_sd.errors import (
     ReleaseImportError,
     SchemaError,
 )
+from pfmsoft.eve_sd.freshness import compare_manifests
 from pfmsoft.eve_sd.metadata import parse_record_schema, parse_release_manifest
 from pfmsoft.eve_sd.models import (
     DownloadProgress,
+    FreshnessReport,
     ImportSummary,
     KeyType,
     ReleaseManifest,
     ReleaseSummary,
+    RollbackResult,
 )
+from pfmsoft.eve_sd.storage import local_release, publish_directory
 
 if TYPE_CHECKING:
-    from pfmsoft.eve_sd.client import SdeClient
     from pfmsoft.eve_sd.model_generation import (
         ModelExerciseOptions,
         ModelFormat,
@@ -89,7 +94,7 @@ class SdeFileStore:
         self.tenant = tenant
 
     @classmethod
-    def create(cls, path: Path, *, tenant: str) -> SdeFileStore:
+    def init(cls, path: Path, *, tenant: str) -> SdeFileStore:
         """Create an empty file store, refusing to replace an existing path."""
         if not tenant:
             raise ValueError("tenant must be a non-empty string.")
@@ -114,6 +119,45 @@ class SdeFileStore:
             raise FileStoreFormatError(
                 f"Could not create file store at {root}: {error}"
             ) from error
+
+    @classmethod
+    def create(
+        cls,
+        path: Path,
+        *,
+        tenant: str,
+        source: Path | SdeClient,
+        progress: Callable[[DownloadProgress], None] | None = None,
+    ) -> SdeFileStore:
+        """Create and seed a store without exposing a partial destination.
+
+        Args:
+            path: Destination store directory.
+            tenant: Tenant associated with the store.
+            source: Complete release directory or caller-owned tenant client.
+            progress: Optional callback for online asset downloads.
+
+        Returns:
+            The published file store.
+        """
+        destination = path.expanduser().absolute()
+        if destination.exists() or destination.is_symlink():
+            raise FileExistsError(f"File store already exists: {destination}")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(
+            prefix=f".{destination.name}.", dir=destination.parent
+        ) as directory:
+            staging = Path(directory) / destination.name
+            store = cls.init(staging, tenant=tenant)
+            store.sync(source, progress=progress)
+            staged_stat = staging.stat()
+            publish_directory(staging, destination)
+            try:
+                return cls.open(destination, tenant=tenant)
+            except FileStoreError, OSError:
+                if os.path.samestat(staged_stat, destination.stat()):
+                    shutil.rmtree(destination)
+                raise
 
     @classmethod
     def open(cls, path: Path, *, tenant: str | None = None) -> SdeFileStore:
@@ -154,119 +198,39 @@ class SdeFileStore:
         self._validate_component(release_id, "release ID")
         return release_id
 
-    def import_release(self, directory: Path) -> ImportSummary:
-        """Import a complete release directory and atomically make it current."""
-        release_dir = directory.expanduser().resolve()
-        if not release_dir.is_dir():
-            raise ReleaseImportError(f"Release directory does not exist: {release_dir}")
-        manifest_path = release_dir / f"{release_dir.name}-manifest.json"
-        try:
-            manifest_bytes = manifest_path.read_bytes()
-            manifest = parse_release_manifest(manifest_bytes)
-        except (OSError, ManifestError) as error:
-            raise ReleaseImportError(
-                f"Could not read release manifest: {error}"
-            ) from error
-        self._validate_component(manifest.release_id, "release ID")
-        if manifest.release_id != release_dir.name:
-            raise ReleaseImportError(
-                f"Release directory {release_dir.name!r} does not match manifest "
-                f"release ID {manifest.release_id!r}."
-            )
-        destination = self.path / "releases" / manifest.release_id
-        if destination.exists() or destination.is_symlink():
-            raise FileExistsError(f"Release already exists: {manifest.release_id}")
-
-        previous = self.current_release_id
-        old_release = self._load_release(previous) if previous is not None else None
-        if old_release is not None and (
-            manifest.release_date,
-            manifest.release_id,
-        ) < (
-            old_release.manifest.release_date,
-            old_release.manifest.release_id,
-        ):
-            raise ReleaseImportError(
-                f"Release {manifest.release_id!r} is older than current release "
-                f"{previous!r}."
-            )
-
-        with tempfile.TemporaryDirectory(
-            prefix="import-", dir=self.path / ".staging"
-        ) as staging_name:
-            staging = Path(staging_name) / manifest.release_id
-            (staging / "data").mkdir(parents=True)
-            (staging / "schemas").mkdir()
-            staged_datasets: dict[str, dict[str, object]] = {}
-            for name, dataset in sorted(manifest.tables.items()):
-                self._validate_component(name, "dataset name")
-                try:
-                    schema_source = release_dir / "schemas" / f"{name}.schema.json"
-                    schema_bytes = schema_source.read_bytes()
-                    schema = parse_record_schema(schema_bytes)
-                except (OSError, SchemaError) as error:
-                    raise ReleaseImportError(
-                        f"Invalid or missing schema for dataset {name!r}: {error}"
-                    ) from error
-
-                data_source = release_dir / "data" / f"{name}.jsonl"
-                data_destination = staging / "data" / f"{name}.jsonl"
-                schema_destination = staging / "schemas" / f"{name}.schema.json"
-                data_asset = self._copy_asset(
-                    data_source, data_destination, release_dir
-                )
-                schema_asset = self._copy_asset(
-                    schema_source, schema_destination, release_dir
-                )
-                staged_datasets[name] = {
-                    "version": dataset.version,
-                    "data": self._asset_dict(
-                        data_asset,
-                        f"releases/{manifest.release_id}/data/{name}.jsonl",
-                    ),
-                    "schema": self._asset_dict(
-                        schema_asset,
-                        f"releases/{manifest.release_id}/schemas/{name}.schema.json",
-                    ),
-                    "key_field": schema.key_field,
-                    "key_type": schema.key_type,
-                    "has_published": schema.has_published,
-                }
-
-            self._write_json(
-                staging / f"{manifest.release_id}-manifest.json",
-                None,
-                raw=manifest_bytes,
-            )
-            self._write_json(
-                staging / "store-manifest.json",
-                {
-                    "release_id": manifest.release_id,
-                    "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
-                    "datasets": staged_datasets,
-                },
-            )
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            os.rename(staging, destination)
-
-        self._write_current(manifest.release_id)
-        return self._import_summary(manifest, old_release)
-
     def sync(
         self,
-        client: SdeClient,
+        source: Path | SdeClient,
         *,
         progress: Callable[[DownloadProgress], None] | None = None,
     ) -> ImportSummary:
-        """Download latest and publish a new snapshot with unchanged data reused."""
-        if client.tenant != self.tenant:
-            raise FileStoreTenantMismatchError(
-                f"File store tenant is {self.tenant!r}, not client tenant "
-                f"{client.tenant!r}."
-            )
-        manifest_bytes, manifest = client._fetch_release_manifest(  # pyright: ignore[reportPrivateUsage]
-            "latest"
-        )
+        """Sync from a complete local release or a client's remote latest.
+
+        Local sources must contain all assets; their tenant cannot be verified.
+        Unchanged data is reused without checking the incoming record bytes.
+
+        Args:
+            source: Complete release directory or caller-owned tenant client.
+            progress: Optional callback for online asset downloads.
+
+        Returns:
+            Dataset version changes from the previous current release.
+        """
+        match source:
+            case Path():
+                manifest_bytes, manifest = local_release(source, complete=True)
+            case SdeClient():
+                if source.tenant != self.tenant:
+                    raise FileStoreTenantMismatchError(
+                        f"File store tenant is {self.tenant!r}, not client tenant "
+                        f"{source.tenant!r}."
+                    )
+                manifest_bytes, manifest = source._fetch_release_manifest(  # pyright: ignore[reportPrivateUsage]
+                    "latest"
+                )
+            case _:
+                raise TypeError("source must be a Path or SdeClient.")
+        self._validate_component(manifest.release_id, "release ID")
         previous_id = self.current_release_id
         previous = self._load_release(previous_id) if previous_id is not None else None
         if previous is not None and (
@@ -277,37 +241,63 @@ class SdeFileStore:
             previous.manifest.release_id,
         ):
             raise ReleaseImportError(
-                f"Remote release {manifest.release_id!r} is older than current "
+                f"Release {manifest.release_id!r} is older than current "
                 f"release {previous_id!r}."
             )
-        if previous is not None and previous_id == manifest.release_id:
-            if hashlib.sha256(manifest_bytes).hexdigest() != previous.manifest_sha256:
-                raise FileStoreIntegrityError(
-                    f"Remote release {manifest.release_id!r} conflicts with the "
-                    "stored manifest."
-                )
-            return self._import_summary(manifest, previous)
         destination = self.path / "releases" / manifest.release_id
+        retained = None
         if destination.exists() or destination.is_symlink():
-            raise FileExistsError(f"Release already exists: {manifest.release_id}")
+            retained = self._load_release(manifest.release_id)
+            if hashlib.sha256(manifest_bytes).hexdigest() != retained.manifest_sha256:
+                raise FileStoreIntegrityError(
+                    f"Release {manifest.release_id!r} conflicts with the stored manifest."
+                )
 
         data_names = {
             name
             for name, dataset in manifest.tables.items()
-            if previous is None
-            or name not in previous.datasets
-            or previous.datasets[name].version != dataset.version
+            if retained is None
+            and (
+                previous is None
+                or name not in previous.datasets
+                or previous.datasets[name].version != dataset.version
+            )
         }
         with tempfile.TemporaryDirectory(
             prefix="sync-", dir=self.path / ".staging"
         ) as directory:
-            downloaded = client._download_sync_release(  # pyright: ignore[reportPrivateUsage]
-                Path(directory),
-                manifest_bytes,
-                manifest,
-                data_names=data_names,
-                progress=progress,
-            )
+            if isinstance(source, Path):
+                downloaded = source.expanduser().resolve()
+            else:
+                downloaded = source._download_sync_release(  # pyright: ignore[reportPrivateUsage]
+                    Path(directory),
+                    manifest_bytes,
+                    manifest,
+                    data_names=data_names,
+                    progress=progress,
+                )
+            if retained is not None:
+                for name, dataset in retained.datasets.items():
+                    schema_path = downloaded / "schemas" / f"{name}.schema.json"
+                    try:
+                        schema_bytes = schema_path.read_bytes()
+                        parse_record_schema(schema_bytes)
+                    except (OSError, SchemaError) as error:
+                        raise ReleaseImportError(
+                            f"Invalid or missing schema for dataset {name!r}: {error}"
+                        ) from error
+                    if (
+                        hashlib.sha256(schema_bytes).hexdigest()
+                        != dataset.schema.sha256
+                        or self._hash_file(self._asset_path(dataset.schema))[0]
+                        != dataset.schema.sha256
+                    ):
+                        raise FileStoreIntegrityError(
+                            f"Release {manifest.release_id!r} schema {name!r} conflicts."
+                        )
+                if previous_id != manifest.release_id:
+                    self._write_current(manifest.release_id)
+                return self._import_summary(manifest, previous)
             staged = Path(directory) / "publish" / manifest.release_id
             (staged / "data").mkdir(parents=True)
             (staged / "schemas").mkdir()
@@ -331,6 +321,13 @@ class SdeFileStore:
                     and old_dataset.schema.sha256 == schema_digest
                     and old_dataset.schema.size == len(schema_bytes)
                 ):
+                    if self._hash_file(self._asset_path(old_dataset.schema)) != (
+                        old_dataset.schema.sha256,
+                        old_dataset.schema.size,
+                    ):
+                        raise FileStoreIntegrityError(
+                            f"Dataset {name!r} schema asset failed its integrity check."
+                        )
                     schema_asset = old_dataset.schema
                 else:
                     schema_asset = self._copy_asset(
@@ -383,9 +380,38 @@ class SdeFileStore:
                 },
             )
             destination.parent.mkdir(parents=True, exist_ok=True)
-            os.rename(staged, destination)
-        self._write_current(manifest.release_id)
+            publish_directory(staged, destination)
+            try:
+                self._write_current(manifest.release_id)
+            except OSError:
+                shutil.rmtree(destination)
+                raise
         return self._import_summary(manifest, previous)
+
+    def freshness(self, source: Path | SdeClient) -> FreshnessReport:
+        """Compare dataset versions without reading records or modifying the store.
+
+        Args:
+            source: Local release directory or caller-owned tenant client.
+
+        Returns:
+            Metadata comparison with the target release.
+        """
+        match source:
+            case Path():
+                _, target = local_release(source, complete=False)
+            case SdeClient():
+                if source.tenant != self.tenant:
+                    raise FileStoreTenantMismatchError(
+                        f"File store tenant is {self.tenant!r}, not client tenant "
+                        f"{source.tenant!r}."
+                    )
+                target = source.get_release()
+            case _:
+                raise TypeError("source must be a Path or SdeClient.")
+        current = self.current_release_id
+        local = None if current is None else self.get_release(current)
+        return compare_manifests(local, target)
 
     def get_release(self, release: str | None = None) -> ReleaseManifest:
         """Return the selected release manifest, defaulting to current."""
@@ -595,7 +621,7 @@ class SdeFileStore:
             exercise=exercise,
         )
 
-    def rollback(self, *, release: str) -> str:
+    def rollback(self, *, release: str) -> RollbackResult:
         """Atomically set an earlier retained release as current."""
         if not release:
             raise ValueError("release must be a non-empty string.")
@@ -612,7 +638,9 @@ class SdeFileStore:
                 f"Release {release!r} is newer than current release {current_id!r}."
             )
         self._write_current(release)
-        return release
+        return RollbackResult(
+            previous_release_id=current_id, current_release_id=release
+        )
 
     def _load_release(self, release_id: str) -> _Release:
         """Validate one release's metadata and referenced paths."""

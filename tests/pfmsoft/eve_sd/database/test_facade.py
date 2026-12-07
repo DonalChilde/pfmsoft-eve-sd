@@ -53,7 +53,7 @@ def test_create_and_open_database(tmp_path: Path) -> None:
     """A created database stores its tenant and expected schema version."""
     path = tmp_path / "sde.db"
 
-    with SdeDatabase.create(path, tenant="tranquility") as database:
+    with SdeDatabase.init(path, tenant="tranquility") as database:
         assert database.tenant == "tranquility"
 
     with SdeDatabase.open(path) as database:
@@ -68,7 +68,7 @@ def test_create_makes_missing_parent_directories(tmp_path: Path) -> None:
     """Creating a database creates any missing parent directories."""
     path = tmp_path / "nested" / "database" / "sde.db"
 
-    with SdeDatabase.create(path, tenant="tranquility") as database:
+    with SdeDatabase.init(path, tenant="tranquility") as database:
         assert database.path == path
     assert path.is_file()
 
@@ -79,7 +79,7 @@ def test_create_refuses_existing_path(tmp_path: Path) -> None:
     path.write_bytes(b"keep me")
 
     with pytest.raises(FileExistsError):
-        SdeDatabase.create(path, tenant="tranquility")
+        SdeDatabase.init(path, tenant="tranquility")
 
     assert path.read_bytes() == b"keep me"
 
@@ -87,7 +87,7 @@ def test_create_refuses_existing_path(tmp_path: Path) -> None:
 def test_open_rejects_tenant_mismatch(tmp_path: Path) -> None:
     """Opening for a different tenant fails explicitly."""
     path = tmp_path / "sde.db"
-    database = SdeDatabase.create(path, tenant="tranquility")
+    database = SdeDatabase.init(path, tenant="tranquility")
     database.close()
 
     with pytest.raises(TenantMismatchError):
@@ -118,7 +118,7 @@ def test_database_contains_rewrite_tables(tmp_path: Path) -> None:
     """The initial database format creates the core release tables."""
     path = tmp_path / "sde.db"
 
-    with SdeDatabase.create(path, tenant="tranquility") as database:
+    with SdeDatabase.init(path, tenant="tranquility") as database:
         tables = {
             row[0]
             for row in database.connection.execute(
