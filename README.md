@@ -2,8 +2,14 @@
 
 `eve-sd` is a CLI and Python API for the
 [EVE Online Static Data Export (SDE) HTTP service](https://developers.eveonline.com/docs/services/static-data/).
-It discovers releases, downloads JSONL datasets and their schemas, and stores
-release snapshots in SQLite or an immutable directory-backed store.
+Use it to:
+
+- Discover releases and download complete JSONL datasets and schemas.
+- Keep release snapshots in SQLite for indexed queries or a file store for
+  streaming reads, with online and offline sync.
+- Generate Python models and converters from stored schemas. Generated
+  `msgspec` models validate data during conversion.
+- Exercise generated models against stored records and inspect the results.
 
 ## Installation
 
@@ -37,8 +43,7 @@ uv run eve-sd --help
 
 Both backends store tenant-bound release snapshots, support incremental sync,
 retain historical releases, and can generate and exercise models from stored
-schemas. They are separate stores; neither is an automatic replacement for or
-migration of the other.
+schemas. They are separate stores and can be used independently.
 
 |             | SQLite database                                                                 | File store                                              |
 | ----------- | ------------------------------------------------------------------------------- | ------------------------------------------------------- |
@@ -52,7 +57,7 @@ migration of the other.
 Neither backend performs full JSON Schema validation on sync. File-store
 sync does not parse every record; malformed JSONL is reported when read.
 Model exercising performs additional conversion and value checks but is not
-full schema validation.
+full schema validation, except for the msgspec generated models.
 
 Discover the available tenants and releases:
 
@@ -185,21 +190,18 @@ or `records`. `db get` converts the key to the dataset's declared integer or
 string type and exits with an error if the record is missing. `db records`
 returns ordered `[key, record]` pairs; its default page size is 100.
 
-The SQLite implementation lives in
-[`pfmsoft.eve_sd.database`](src/pfmsoft/eve_sd/database/__init__.py).
-Both `from pfmsoft.eve_sd import SdeDatabase` and
-`from pfmsoft.eve_sd.database import SdeDatabase` remain supported. The database
-package also exports `DATABASE_VERSION` and `load_database_schema`; database
-format and behavior are unchanged. Result types and exceptions remain in the
-root `models` and `errors` modules.
-
-Direct imports of the former root helper modules `queries`, `importer`, `sync`,
-`rollback`, `history`, and `release_dates` must now use
-`pfmsoft.eve_sd.database.<module>`. No compatibility aliases are provided.
-
 ### Generate application models
 
-Generate model packages from the schemas stored for a release:
+Generate Python models and dataset-specific converters from the schemas stored
+for a release. Choose a format based on how your application uses records:
+
+| Format      | Generated models                | Conversion                                                                                                  |
+| ----------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `typeddict` | Typed dictionaries              | A static typing cast; does not validate or copy records                                                     |
+| `dataclass` | Frozen dataclasses              | Constructs objects and checks structure and integer enum members; does not generally validate scalar values |
+| `msgspec`   | Frozen `msgspec.Struct` objects | Validates values against the generated types during conversion                                              |
+
+For example, generate all three formats from a database:
 
 ```bash
 eve-sd db models --db ./data/sde.db --to ./generated \
@@ -218,47 +220,51 @@ for all datasets. Use `--release RELEASE_ID` for a retained historical release.
 The JSON result lists generated files. Existing generated files are protected
 unless `--overwrite` is supplied; unrelated files are not replaced.
 
-Each selected format produces an `eve_sde_FORMAT` package with `models.py`
-and `converters.py`. Shared models appear before dataset-specific models, with
-each section sorted alphabetically by name. Put the output directory on your
-application's import path, then use a dataset-named converter with a query:
+Each format produces an `eve_sde_FORMAT` package with `models.py` and
+`converters.py`. Put the output directory on your application's import path
+(for example, run `PYTHONPATH=./generated python your_app.py`), then pass a
+dataset-named converter to a query:
 
 ```python
 from pathlib import Path
+
+import msgspec
 
 from eve_sde_msgspec import converters
 from pfmsoft.eve_sd import SdeDatabase
 
 with SdeDatabase.open(Path("./data/sde.db")) as db:
-    record = db.get_record("types", 34, converter=converters.types)
+    try:
+        record = db.get_record("types", 34, converter=converters.types)
+    except msgspec.ValidationError as error:
+        print(f"Record does not match the generated model: {error}")
+        raise
+    if record is not None:
+        print(record)
 ```
+
+The converter also works directly on a record dictionary, or with
+`store.iter_records("types", converter=converters.types)` for streaming reads.
+`msgspec` checks the generated model's types, required fields, and supported
+enum values; it is not a full JSON Schema validator. Sync itself does not
+perform this conversion or full schema validation. Generated msgspec packages
+require `msgspec`; TypedDict and dataclass packages use only the standard
+library.
 
 The equivalent Python API is
 `db.generate_models(output=Path("./generated"), formats=("msgspec",))`, or the
 same call on `store`. Both accept `datasets`, `release`, `overwrite`, and
-`exercise`. By default, generation uses stored schemas, not the contents of
-records. Coordinate it with retention as with other queries. The model and
-converter module docstrings identify the release, build, and format.
+`exercise`. Generation uses stored schemas, not the contents of records unless
+exercising is requested. Coordinate it with retention as with other queries.
+The model and converter module docstrings identify the release, build, and format.
 Both modules also expose `RELEASE_ID: str`, `BUILD_NUMBER: int`, and
 `RELEASE_DATE: str` constants for programmatic checks and display. `RELEASE_DATE`
 is the selected release's ISO-8601 UTC timestamp ending in `Z`, preserving any
-fractional seconds; it is not the model generation time. The constants match
-across formats and between models and converters generated for the same release.
+fractional seconds; it is not the model generation time.
 
 Generation options and result types are grouped in
-[`pfmsoft.eve_sd.model_generation`](src/pfmsoft/eve_sd/model_generation/__init__.py):
-
-```python
-from pfmsoft.eve_sd.model_generation import ModelExerciseOptions, ModelGenerationResult
-```
-
-Existing imports from `pfmsoft.eve_sd` remain supported and refer to the same
-types. Direct imports of generation types from `pfmsoft.eve_sd.models` must
-instead use the subpackage. The former implementation modules `model_schema`,
-`model_render`, `model_exercise`, and `_model_exercise_worker` have moved to
-`model_generation.schema`, `.render`, `.exercise`, and `._worker`, respectively;
-there are no compatibility aliases. Pickles referring to the old class module
-paths also require migration. Generated package names and source are unchanged.
+[`pfmsoft.eve_sd.model_generation`](src/pfmsoft/eve_sd/model_generation/__init__.py)
+and are also available from `pfmsoft.eve_sd`.
 
 Invalid Python names, naming collisions, unsupported schema constructs, and
 formatter failures stop generation before files are written. A filesystem
@@ -267,17 +273,12 @@ the affected paths.
 
 Dataclass and msgspec converters reject unknown model properties, even if a
 schema allows them. Regenerate models after schema changes or provide a
-different converter. `msgspec` validates values during conversion. TypedDict
-converters only cast the original dictionary for static typing: they neither
-copy nor validate it, and preserve unknown or missing fields and enum values.
-TypedDict model docstrings list enum values and any labels. Dataclass converters
-construct named integer enum members but do not generally validate other scalar
-values. All formats distinguish omitted fields from explicit null;
-dataclasses use a Python 3.15 `sentinel("MISSING")` that serializers must
-handle, including in nested objects. Number fields use `int | float`; integer
-formats `int32` and `int64` do not enforce ranges. Generated TypedDict and
-dataclass packages use only the standard library, while msgspec packages
-require msgspec.
+different converter. TypedDict converters preserve unknown or missing fields
+and enum values; their model docstrings list enum values and any labels.
+All formats distinguish omitted fields from explicit null; dataclasses use a
+Python 3.15 `sentinel("MISSING")` that serializers must handle, including in
+nested objects. Number fields use `int | float`; integer formats `int32` and
+`int64` do not enforce ranges.
 
 ### Exercise generated models
 
@@ -323,7 +324,7 @@ with SdeDatabase.open(Path("./data/sde.db")) as db:
     print(result.exercise_report_path)
 ```
 
-The optional typed `result.exercise_report` uses schema version 2 and contains
+The optional typed `result.exercise_report` contains
 each dataset/format/trial, failures, schema hashes, release identity, runtime
 versions, and timing summaries. Its tagged `source` describes the backend,
 path, and storage format version; SQLite reports also include the SQLite runtime
@@ -332,7 +333,7 @@ saved as `model-exercise.json` in the output root, outside the generated
 packages. Existing reports follow `--overwrite` protection, including preflight
 refusal before changing generated files. Report writing is atomic.
 Without exercising, no worker is started, no records are read, and both exercise
-result fields are `None`; existing CLI output is unchanged.
+result fields are `None`.
 
 For each dataset and trial, exercising:
 
@@ -353,13 +354,11 @@ format. Both approaches compare every record; neither performs full JSON Schema
 validation. TypedDict conversion is an identity cast, not validation. File-store
 digest verification is separate and on demand.
 
-Both backends now exclude correctness checks from reported read timings, but
+Both backends exclude correctness checks from reported read timings, but
 they measure different retrieval APIs: SQLite allocates full result lists,
 whereas file-store iteration incrementally disposes of objects as it reads.
 Use matching dataset versions, schemas, formats, and repeat counts for an
-approximate comparison, and account for these differences. Earlier file-store
-exercise reports included verification in `converted_seconds` and are not
-comparable to the new timings; check each report's `method` field.
+approximate comparison, and account for these differences.
 
 Generation, worker startup, generated imports, and report writing are excluded
 from retrieval timings. SQLite result disposal is excluded; streaming
@@ -564,8 +563,8 @@ silently skipped. Exhaust or explicitly close a partially consumed iterator to
 release its file handle. `get_release()`, `list_datasets()`, `get_schema()`,
 `dataset_path()`, and `iter_records()` can select a retained release using
 `release=RELEASE_ID`. `store.rollback(release=OLDER_RELEASE_ID)` changes the
-current pointer without removing releases. There is no file-store retention
-command or API in this version.
+current pointer without removing releases. The file store does not provide a
+retention command or API.
 
 File-store snapshots consist of the original release manifest, JSONL datasets,
 schemas, and local metadata under the store directory. Reused assets may live
