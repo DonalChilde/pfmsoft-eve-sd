@@ -45,6 +45,27 @@ mapping dependency and would not add an Eve-specific benefit. Generated
 The format decision belongs to the application. Eve-sd should not make generated
 dataclasses or `msgspec.Struct` types its public runtime record types.
 
+## Local schema naming check
+
+The locally downloaded release `20261202T110648Z` contains 104 schema files.
+A read-only check found no invalid Python identifiers or keywords among dataset
+names, declared property names, and `$defs` names. A provisional root-name
+conversion that removes leading underscores and uppercases the first remaining
+character produced no collisions. This is not a test of the final generator's
+naming algorithm or of all generated nested paths.
+
+`$defs/Localized` appears in 54 datasets with identical JSON definitions; only
+`en` is required. `Issuer` appears identically in two schemas. By contrast,
+`Activity`, `Annotations`, `Matcher`, and `Parameter` each have different
+definitions in two datasets. Use these as examples for shared versus
+dataset-specific names. Exact JSON equality alone is not sufficient for
+definitions containing references: compare referenced schemas in their original
+contexts as well.
+
+These observations describe this local release, not guarantees about future
+releases. The downloaded files are development data, not committed test
+fixtures; create small representative fixtures for automated tests.
+
 ## Package API
 
 Add generation beside the existing public database API rather than changing
