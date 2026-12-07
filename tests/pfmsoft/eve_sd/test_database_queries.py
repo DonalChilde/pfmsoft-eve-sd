@@ -1,7 +1,10 @@
 """Tests for release-aware database queries and rollback."""
 
 import json
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
+from typing import assert_type
 
 import pytest
 
@@ -183,6 +186,130 @@ def test_release_aware_queries_preserve_key_types_and_provenance(
             database.get_paged_records("types", limit=0)
         with pytest.raises(ValueError):
             database.get_paged_records("types", offset=-1)
+
+
+def test_record_converters_preserve_query_semantics(tmp_path: Path) -> None:
+    """Converters transform selected records without changing keys or ordering."""
+
+    @dataclass(frozen=True)
+    class Item:
+        name: object
+
+    calls: list[dict[str, object]] = []
+
+    def convert(record: dict[str, object]) -> Item:
+        calls.append(record)
+        return Item(name=record["name"])
+
+    release = _write_release(
+        tmp_path,
+        release_id="earlier",
+        release_date="2026-12-01T11:07:01Z",
+        tables=_release_tables(
+            types_version="v1",
+            types_records=[
+                {"id": 2, "published": False, "name": "two"},
+                {"id": 1, "published": True, "name": "one"},
+            ],
+        ),
+    )
+    later = _write_release(
+        tmp_path,
+        release_id="later",
+        release_date="2026-12-02T11:06:48Z",
+        tables=_release_tables(types_version="v2", types_records=[]),
+    )
+    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.import_release(release)
+        database.import_release(later)
+
+        assert_type(database.get_record("types", 1), dict[str, object] | None)
+        assert_type(
+            database.get_records("types"),
+            list[tuple[int | str, dict[str, object]]],
+        )
+        assert_type(
+            database.get_paged_records("types"),
+            list[tuple[int | str, dict[str, object]]],
+        )
+
+        def optional_converter(
+            converter: Callable[[dict[str, object]], Item] | None,
+        ) -> None:
+            assert_type(
+                database.get_record("types", 1, converter=converter),
+                dict[str, object] | Item | None,
+            )
+            assert_type(
+                database.get_records("types", converter=converter),
+                list[tuple[int | str, dict[str, object]]]
+                | list[tuple[int | str, Item]],
+            )
+            assert_type(
+                database.get_paged_records("types", converter=converter),
+                list[tuple[int | str, dict[str, object]]]
+                | list[tuple[int | str, Item]],
+            )
+
+        optional_converter(None)
+        single = database.get_record("types", 1, release="earlier", converter=convert)
+        assert_type(single, Item | None)
+        assert single == Item("one")
+        calls.clear()
+        assert database.get_record("types", 99, converter=convert) is None
+        assert calls == []
+
+        records = database.get_records("types", release="earlier", converter=convert)
+        assert_type(records, list[tuple[int | str, Item]])
+        assert records == [(1, Item("one")), (2, Item("two"))]
+        assert [record["id"] for record in calls] == [1, 2]
+        calls.clear()
+
+        page = database.get_paged_records(
+            "types", release="earlier", published=False, limit=1, converter=convert
+        )
+        assert_type(page, list[tuple[int | str, Item]])
+        assert page == [(2, Item("two"))]
+        assert [record["id"] for record in calls] == [2]
+        calls.clear()
+        assert database.get_paged_records(
+            "types", release="earlier", offset=1, limit=1, converter=convert
+        ) == [(2, Item("two"))]
+        assert [record["id"] for record in calls] == [2]
+        calls.clear()
+        assert database.get_records("types", converter=convert) == []
+        assert calls == []
+        assert database.get_records("names", converter=convert) == [
+            ("1", Item("1")),
+            ("Alpha", Item("Alpha")),
+        ]
+
+
+@pytest.mark.parametrize("method", ["get_record", "get_records", "get_paged_records"])
+def test_record_converter_errors_propagate(tmp_path: Path, method: str) -> None:
+    """Converter failures are not swallowed or mistaken for missing records."""
+    release = _write_release(
+        tmp_path,
+        release_id="earlier",
+        release_date="2026-12-01T11:07:01Z",
+        tables=_release_tables(
+            types_version="v1",
+            types_records=[{"id": 1, "published": True}],
+        ),
+    )
+
+    def fail(record: dict[str, object]) -> int:
+        raise ValueError(f"Cannot convert {record['id']}")
+
+    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.import_release(release)
+        with pytest.raises(ValueError, match="Cannot convert 1"):
+            if method == "get_record":
+                database.get_record("types", 1, converter=fail)
+            elif method == "get_records":
+                database.get_records("types", converter=fail)
+            else:
+                database.get_paged_records("types", converter=fail)
 
 
 def test_query_integer_bounds_match_sqlite(tmp_path: Path) -> None:

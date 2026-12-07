@@ -14,7 +14,7 @@ from collections.abc import Callable
 from importlib.resources import files
 from pathlib import Path
 from types import TracebackType
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Self, overload
 
 from pfmsoft.eve_sd import freshness, history, importer, queries, rollback, sync
 from pfmsoft.eve_sd.errors import (
@@ -365,13 +365,44 @@ class SdeDatabase:
         """
         return queries.count(self, dataset, release=release)
 
+    @overload
     def get_record(
         self,
         dataset: str,
         key: int | str,
         *,
         release: str | None = None,
-    ) -> dict[str, object] | None:
+        converter: None = None,
+    ) -> dict[str, object] | None: ...
+
+    @overload
+    def get_record[T](
+        self,
+        dataset: str,
+        key: int | str,
+        *,
+        release: str | None = None,
+        converter: Callable[[dict[str, object]], T],
+    ) -> T | None: ...
+
+    @overload
+    def get_record[T](
+        self,
+        dataset: str,
+        key: int | str,
+        *,
+        release: str | None = None,
+        converter: Callable[[dict[str, object]], T] | None,
+    ) -> dict[str, object] | T | None: ...
+
+    def get_record[T](
+        self,
+        dataset: str,
+        key: int | str,
+        *,
+        release: str | None = None,
+        converter: Callable[[dict[str, object]], T] | None = None,
+    ) -> dict[str, object] | T | None:
         """Get one record using the dataset's declared key type.
 
         ``None`` selects the current release. A missing key returns ``None``;
@@ -383,9 +414,11 @@ class SdeDatabase:
             dataset: Dataset name.
             key: Integer or string key matching the dataset's declared type.
             release: Retained release ID, or ``None`` for current.
+            converter: Optional callable applied to a found decoded record.
+                Exceptions from the callable propagate to the caller.
 
         Returns:
-            The decoded record, or ``None`` when the key is absent.
+            The decoded or converted record, or ``None`` when the key is absent.
 
         Raises:
             ReleaseNotFoundError: If no current release exists or the selected
@@ -395,15 +428,49 @@ class SdeDatabase:
                 SQLite's signed 64-bit integer range.
             ReleaseIntegrityError: If stored record or metadata is corrupt.
         """
-        return queries.get_record(self, dataset, key, release=release)
+        record = queries.get_record(self, dataset, key, release=release)
+        if record is None or converter is None:
+            return record
+        return converter(record)
 
+    @overload
     def get_records(
         self,
         dataset: str,
         *,
         release: str | None = None,
         published: bool | None = None,
-    ) -> list[tuple[int | str, dict[str, object]]]:
+        converter: None = None,
+    ) -> list[tuple[int | str, dict[str, object]]]: ...
+
+    @overload
+    def get_records[T](
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        published: bool | None = None,
+        converter: Callable[[dict[str, object]], T],
+    ) -> list[tuple[int | str, T]]: ...
+
+    @overload
+    def get_records[T](
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        published: bool | None = None,
+        converter: Callable[[dict[str, object]], T] | None,
+    ) -> list[tuple[int | str, dict[str, object]]] | list[tuple[int | str, T]]: ...
+
+    def get_records[T](
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        published: bool | None = None,
+        converter: Callable[[dict[str, object]], T] | None = None,
+    ) -> list[tuple[int | str, dict[str, object]]] | list[tuple[int | str, T]]:
         """Get matching records in a dataset as ordered ``(key, record)`` pairs.
 
         ``None`` selects the current release. The complete result is loaded
@@ -417,9 +484,12 @@ class SdeDatabase:
             release: Retained release ID, or ``None`` for current.
             published: ``True`` or ``False`` to filter by publication status,
                 or ``None`` to include all records.
+            converter: Optional callable applied to each decoded record.
+                Exceptions from the callable propagate to the caller.
 
         Returns:
-            Matching ``(key, decoded_record)`` pairs in key order.
+            Matching ``(key, record)`` pairs in key order; records are converted
+            when a converter is supplied.
 
         Raises:
             ValueError: If ``published`` is invalid or the selected dataset
@@ -429,8 +499,14 @@ class SdeDatabase:
             DatasetNotFoundError: If the dataset is absent from the snapshot.
             ReleaseIntegrityError: If stored record or metadata is corrupt.
         """
-        return queries.get_records(self, dataset, release=release, published=published)
+        records = queries.get_records(
+            self, dataset, release=release, published=published
+        )
+        if converter is None:
+            return records
+        return [(key, converter(record)) for key, record in records]
 
+    @overload
     def get_paged_records(
         self,
         dataset: str,
@@ -439,7 +515,43 @@ class SdeDatabase:
         limit: int = 100,
         offset: int = 0,
         published: bool | None = None,
-    ) -> list[tuple[int | str, dict[str, object]]]:
+        converter: None = None,
+    ) -> list[tuple[int | str, dict[str, object]]]: ...
+
+    @overload
+    def get_paged_records[T](
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        published: bool | None = None,
+        converter: Callable[[dict[str, object]], T],
+    ) -> list[tuple[int | str, T]]: ...
+
+    @overload
+    def get_paged_records[T](
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        published: bool | None = None,
+        converter: Callable[[dict[str, object]], T] | None,
+    ) -> list[tuple[int | str, dict[str, object]]] | list[tuple[int | str, T]]: ...
+
+    def get_paged_records[T](
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+        published: bool | None = None,
+        converter: Callable[[dict[str, object]], T] | None = None,
+    ) -> list[tuple[int | str, dict[str, object]]] | list[tuple[int | str, T]]:
         """Get an ordered page of ``(key, record)`` pairs.
 
         ``None`` selects the current release. Keys are sorted using SQLite's
@@ -455,9 +567,12 @@ class SdeDatabase:
             offset: Number of matching ordered records to skip.
             published: ``True`` or ``False`` to filter by publication status,
                 or ``None`` to include all records.
+            converter: Optional callable applied to each decoded record.
+                Exceptions from the callable propagate to the caller.
 
         Returns:
-            A list of ``(key, decoded_record)`` pairs.
+            A list of ``(key, record)`` pairs; records are converted when a
+            converter is supplied.
 
         Raises:
             ValueError: If pagination or ``published`` is invalid, or the
@@ -467,7 +582,7 @@ class SdeDatabase:
             DatasetNotFoundError: If the dataset is absent from the snapshot.
             ReleaseIntegrityError: If stored record or metadata is corrupt.
         """
-        return queries.get_paged_records(
+        records = queries.get_paged_records(
             self,
             dataset,
             release=release,
@@ -475,6 +590,9 @@ class SdeDatabase:
             offset=offset,
             published=published,
         )
+        if converter is None:
+            return records
+        return [(key, converter(record)) for key, record in records]
 
     def rollback(self, *, release: str) -> RollbackResult:
         """Atomically activate an earlier retained release.

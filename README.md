@@ -195,6 +195,24 @@ manifest. For history operations, `db.rollback(release=...)` preserves retained
 releases, and `db.retain_release_range(current=..., oldest=...)` previews by
 default; pass `dry_run=False` to apply.
 
+`get_record`, `get_records`, and `get_paged_records` also accept an optional
+`converter` callable. It receives each decoded record dictionary and returns
+the application-defined value; list results retain their keys and ordering.
+For example, with an application-defined `TypeRecord` msgspec struct:
+
+```python
+import msgspec
+
+record = db.get_record(
+    "types", 34, converter=lambda value: msgspec.convert(value, TypeRecord)
+)
+```
+
+Missing records return `None` without calling the converter; empty lists do not
+call it either. Converter exceptions propagate. A converter returning `None`
+for a found record cannot be distinguished from a missing record by the return
+value alone. Without a converter, the methods continue to return dictionaries.
+
 ### Storage and validation
 
 Release snapshots reference dataset content by dataset and upstream data
