@@ -1,16 +1,19 @@
 """Tests for schema-driven model package generation."""
 
+import ast
 import importlib
 import sys
+import types
 from collections.abc import Iterator
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, cast, get_args, get_type_hints
 
+import msgspec
 import pytest
 
 from pfmsoft.eve_sd import SdeDatabase
-from pfmsoft.eve_sd.model_render import render_models
+from pfmsoft.eve_sd.model_render import render_converters, render_models
 from pfmsoft.eve_sd.model_schema import SchemaParser
 from tests.pfmsoft.eve_sd.test_database_queries import _write_release  # pyright: ignore[reportPrivateUsage]
 
@@ -91,6 +94,20 @@ def test_generate_packages_and_convert_records(
     for format_name in ("typeddict", "dataclass", "msgspec"):
         package = f"eve_sde_{format_name}"
         model_source = (output / package / "models.py").read_text(encoding="utf-8")
+        docstring = ast.get_docstring(ast.parse(model_source))
+        assert docstring is not None
+        assert "Release: release-1" in docstring
+        assert "Build: 2026" in docstring
+        assert f"Format: {format_name}" in docstring
+        converter_source = (output / package / "converters.py").read_text(
+            encoding="utf-8"
+        )
+        converter_docstring = ast.get_docstring(ast.parse(converter_source))
+        assert converter_docstring is not None
+        assert converter_docstring.splitlines()[2:] == docstring.splitlines()[2:]
+        assert "from __future__ import annotations" not in model_source
+        assert "# Dataset:" not in model_source
+        assert "# Schema SHA-256:" not in model_source
         assert model_source.count("class Localized") == 1
         models: Any = importlib.import_module(f"{package}.models")
         converters: Any = importlib.import_module(f"{package}.converters")
@@ -99,6 +116,8 @@ def test_generate_packages_and_convert_records(
         )
         assert record is not None
         if format_name == "typeddict":
+            assert "note" in models.GroupsRecord.__optional_keys__
+            assert "note" not in models.GroupsRecord.__required_keys__
             assert record["name"]["en"] == "one"
             assert record["status"] is models.types_Status.active
             assert record["note"] is None
@@ -113,10 +132,18 @@ def test_generate_packages_and_convert_records(
             assert record.note is None
             assert record.aliases[0].en == "alias"
             assert record.scores == {"23": 1, "24": 1.5}
-            assert (
-                converters.groups({"id": 2, "name": {"en": "group"}, "status": 0}).note
-                is not None
+            group: Any = converters.groups(
+                {"id": 2, "name": {"en": "group"}, "status": 0}
             )
+            if format_name == "dataclass":
+                assert isinstance(models.MISSING, sentinel)
+                assert group.note is models.MISSING
+                assert group.name.de is models.MISSING
+                assert models.MISSING in get_args(
+                    get_type_hints(models.GroupsRecord)["note"]
+                )
+            else:
+                assert group.note is not None
         with pytest.raises((TypeError, ValueError)):
             converters.types({"id": 1, "name": {"en": "x", "extra": 1}, "status": 0})
 
@@ -211,8 +238,11 @@ def test_direct_reference_cycle_is_reported() -> None:
         SchemaParser({"types": schema}).parse()
 
 
-def test_recursive_object_and_encoded_reference() -> None:
-    """Local URI-fragment references support Unicode and recursive models."""
+@pytest.mark.parametrize("format_name", ["typeddict", "dataclass", "msgspec"])
+def test_recursive_object_and_encoded_reference(
+    format_name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Recursive model annotations resolve without postponed string annotations."""
     schema = deepcopy(SCHEMA)
     definitions = schema["$defs"]
     properties = schema["properties"]
@@ -227,6 +257,16 @@ def test_recursive_object_and_encoded_reference() -> None:
     parsed = SchemaParser({"types": schema}).parse()
     model = next(model for model in parsed.models if model.name == "types_Café")
     assert model.fields[0].type.name == model.name
+    source = render_models(parsed, format_name, release_id="release", build_number=1)
+    module = types.ModuleType(f"recursive_{format_name}")
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    exec(compile(source, module.__name__, "exec", dont_inherit=True), module.__dict__)
+    model_class: Any = module.types_Café
+    child_type = get_type_hints(model_class, include_extras=True)["child"]
+    assert model_class in get_args(child_type)
+    if format_name == "msgspec":
+        record: Any = msgspec.convert({"child": {"child": {}}}, type=model_class)
+        assert isinstance(record.child.child, model_class)
 
 
 def test_key_alias_collisions_are_rejected() -> None:
@@ -237,6 +277,48 @@ def test_key_alias_collisions_are_rejected() -> None:
     definitions["TypesRecordKey"] = LOCALIZED
     with pytest.raises(ValueError, match="collid"):
         SchemaParser({"types": schema, "groups": schema}).parse()
+
+
+@pytest.mark.parametrize("format_name", ["typeddict", "dataclass", "msgspec"])
+def test_common_and_dataset_models_are_separately_sorted(format_name: str) -> None:
+    """Shared models precede dataset models in case-insensitive name order."""
+    first = deepcopy(SCHEMA)
+    second = deepcopy(SCHEMA)
+    assert isinstance(first["$defs"], dict)
+    assert isinstance(second["$defs"], dict)
+    first_defs = cast(dict[str, object], first["$defs"])
+    second_defs = cast(dict[str, object], second["$defs"])
+    first_defs.update({"Alpha": LOCALIZED, "zCommon": LOCALIZED})
+    second_defs.update({"Alpha": LOCALIZED, "zCommon": LOCALIZED})
+    first_defs["Variant"] = LOCALIZED
+    second_defs["Variant"] = {
+        "type": "object",
+        "properties": {"id": {"type": "integer"}},
+    }
+    parsed = SchemaParser({"types": first, "groups": second}).parse()
+    source = render_models(parsed, format_name, release_id="release", build_number=1)
+    reordered = SchemaParser({"groups": second, "types": first}).parse()
+    assert source == render_models(
+        reordered, format_name, release_id="release", build_number=1
+    )
+    common = source.split("# Common models\n", 1)[1]
+    common, remaining = common.split("# Dataset models\n", 1)
+    remaining = remaining.split("# Enums and literal aliases\n", 1)[0]
+    common_names = [
+        node.name for node in ast.parse(common).body if isinstance(node, ast.ClassDef)
+    ]
+    remaining_names = [
+        node.name
+        for node in ast.parse(remaining).body
+        if isinstance(node, ast.ClassDef)
+    ]
+    assert common_names == ["Alpha", "Localized", "zCommon"]
+    assert {"GroupsRecord", "TypesRecord", "groups_Variant", "types_Variant"} <= set(
+        remaining_names
+    )
+    assert remaining_names == sorted(
+        remaining_names, key=lambda name: (name.casefold(), name)
+    )
 
 
 @pytest.mark.parametrize(
@@ -252,9 +334,7 @@ def test_generated_class_fields_cannot_shadow_runtime_names(
     properties[field_name] = {"type": "string"}
     parsed = SchemaParser({"types": schema}).parse()
     with pytest.raises(ValueError, match=field_name):
-        render_models(
-            parsed, format_name, release_id="release", build_number=1, hashes={}
-        )
+        render_models(parsed, format_name, release_id="release", build_number=1)
 
 
 def test_literal_unicode_is_preserved_in_generated_source() -> None:
@@ -264,9 +344,19 @@ def test_literal_unicode_is_preserved_in_generated_source() -> None:
     assert isinstance(properties, dict)
     properties["note"] = {"type": "string", "enum": ["café", "🚀"]}
     parsed = SchemaParser({"types": schema}).parse()
-    source = render_models(
-        parsed, "typeddict", release_id="release", build_number=1, hashes={}
-    )
+    source = render_models(parsed, "typeddict", release_id="release", build_number=1)
     namespace: dict[str, object] = {}
     exec(compile(source, "models.py", "exec"), namespace)
     assert get_args(namespace["types_Note"]) == ("café", "🚀")
+
+
+def test_release_id_is_safe_in_generated_docstring() -> None:
+    """Release metadata remains valid Python even with quotes and Unicode."""
+    release_id = 'release """ café \\path'
+    parsed = SchemaParser({"types": SCHEMA}).parse()
+    for render in (render_models, render_converters):
+        source = render(parsed, "typeddict", release_id=release_id, build_number=42)
+        docstring = ast.get_docstring(ast.parse(source))
+        assert docstring is not None
+        assert f"Release: {release_id}" in docstring
+        assert "Build: 42" in docstring

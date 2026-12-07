@@ -90,7 +90,6 @@ def generate_models(
         for dataset in selected
     }
     parsed = SchemaParser(schemas).parse()
-    hashes = {dataset: available[dataset].schema_hash for dataset in selected}
     files: dict[Path, str] = {}
     for format_name in selected_formats:
         package = output / f"eve_sde_{format_name}"
@@ -101,12 +100,17 @@ def generate_models(
                 format_name,
                 release_id=release_id,
                 build_number=manifest.build_number,
-                hashes=hashes,
             ),
             filename="models.py",
         )
         files[package / "converters.py"] = _format_source(
-            render_converters(parsed, format_name), filename="converters.py"
+            render_converters(
+                parsed,
+                format_name,
+                release_id=release_id,
+                build_number=manifest.build_number,
+            ),
+            filename="converters.py",
         )
 
     if not overwrite:

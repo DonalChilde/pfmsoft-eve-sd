@@ -12,6 +12,23 @@ def _literal(value: object) -> str:
     return ascii(value)
 
 
+def _module_docstring(
+    description: str, *, format_name: str, release_id: str, build_number: int
+) -> list[str]:
+    escaped_release = (
+        release_id.encode("unicode_escape").decode("ascii").replace('"', r"\"")
+    )
+    return [
+        f'"""{description}',
+        "",
+        f"Release: {escaped_release}",
+        f"Build: {build_number}",
+        f"Format: {format_name}",
+        '"""',
+        "",
+    ]
+
+
 def _types(model_type: ModelType) -> Iterator[ModelType]:
     yield model_type
     for child in model_type.args:
@@ -51,7 +68,7 @@ def _field(field: ModelField, format_name: str) -> list[str]:
     elif field.required:
         default = ""
     elif format_name == "dataclass":
-        annotation += " | Missing"
+        annotation += " | MISSING"
         default = " = MISSING"
     else:
         annotation += " | msgspec.UnsetType"
@@ -65,7 +82,6 @@ def render_models(
     *,
     release_id: str,
     build_number: int,
-    hashes: dict[str, str],
 ) -> str:
     """Render a deterministic models module for one format."""
     if format_name in ("dataclass", "msgspec"):
@@ -86,9 +102,7 @@ def render_models(
                         names.add(node.name)
                 if not field.required:
                     names.update(
-                        {"Missing", "MISSING"}
-                        if format_name == "dataclass"
-                        else {"msgspec"}
+                        {"MISSING"} if format_name == "dataclass" else {"msgspec"}
                     )
             for field in model.fields:
                 if field.name in names:
@@ -96,16 +110,12 @@ def render_models(
                         f"{model.name} field {field.name!r} collides with "
                         f"a generated {format_name} type or helper."
                     )
-    lines = [
-        '"""Generated SDE record models."""',
-        "",
-        f"# Release: {_literal(release_id)}",
-        f"# Build: {build_number}",
-        f"# Format: {format_name}",
-    ]
-    for dataset, digest in sorted(hashes.items()):
-        lines += [f"# Dataset: {dataset}", f"# Schema SHA-256: {digest}"]
-    lines += ["", "from __future__ import annotations", ""]
+    lines = _module_docstring(
+        "Generated SDE record models.",
+        format_name=format_name,
+        release_id=release_id,
+        build_number=build_number,
+    )
     if format_name == "typeddict":
         lines += [
             "from enum import IntEnum",
@@ -128,16 +138,47 @@ def render_models(
     if format_name == "dataclass":
         lines += [
             "",
-            "class Missing:",
-            '    """The type of an omitted optional field."""',
-            "",
-            "    __slots__ = ()",
-            "",
-            "",
-            "MISSING = Missing()",
+            'MISSING = sentinel("MISSING")',
             "",
         ]
 
+    literals = {
+        node.name: node
+        for model in schema.models
+        for field in model.fields
+        for node in _types(field.type)
+        if node.kind == "literal"
+    }
+    models = sorted(
+        schema.models, key=lambda model: (model.name.casefold(), model.name)
+    )
+    for shared, heading in ((True, "Common models"), (False, "Dataset models")):
+        lines += ["", f"# {heading}", ""]
+        for model in models:
+            if model.shared != shared:
+                continue
+            lines += [""]
+            if format_name == "typeddict":
+                lines += [f"class {model.name}(TypedDict):"]
+            elif format_name == "dataclass":
+                lines += [
+                    "@dataclass(frozen=True, slots=True, kw_only=True)",
+                    f"class {model.name}:",
+                ]
+            else:
+                lines += [
+                    f"class {model.name}(",
+                    "    msgspec.Struct, frozen=True, kw_only=True, forbid_unknown_fields=True",
+                    "):",
+                ]
+            lines += ['    """Generated schema object."""', ""]
+            for field in model.fields:
+                lines.extend(_field(field, format_name))
+            if not model.fields:
+                lines += ["    pass"]
+            lines += [""]
+
+    lines += ["", "# Enums and literal aliases", ""]
     for enum in schema.enums:
         lines += [
             "",
@@ -147,41 +188,13 @@ def render_models(
         ]
         lines += [f"    {name} = {value}" for name, value in enum.members]
         lines += [""]
-
-    literals = {
-        node.name: node
-        for model in schema.models
-        for field in model.fields
-        for node in _types(field.type)
-        if node.kind == "literal"
-    }
     for name, node in sorted(literals.items()):
         lines += ["", f"{name} = Literal["]
         lines += [f"    {_literal(value)}," for value in node.values]
         lines += ["]", ""]
 
-    for model in schema.models:
-        lines += [""]
-        if format_name == "typeddict":
-            lines += [f"class {model.name}(TypedDict):"]
-        elif format_name == "dataclass":
-            lines += [
-                "@dataclass(frozen=True, slots=True, kw_only=True)",
-                f"class {model.name}:",
-            ]
-        else:
-            lines += [
-                f"class {model.name}(",
-                "    msgspec.Struct, frozen=True, kw_only=True, forbid_unknown_fields=True",
-                "):",
-            ]
-        lines += ['    """Generated schema object."""', ""]
-        for field in model.fields:
-            lines.extend(_field(field, format_name))
-        if not model.fields:
-            lines += ["    pass"]
-        lines += [""]
-
+    if schema.roots:
+        lines += ["", "# Dataset key aliases", ""]
     for dataset, root_name in schema.roots.items():
         key_type = "int" if schema.key_types[dataset] == "integer" else "str"
         lines += ["", f"{root_name}Key = {key_type}"]
@@ -244,9 +257,16 @@ def _convert(value: object, spec: list[object], path: str) -> object:
 """
 
 
-def render_converters(schema: ModelSchema, format_name: str) -> str:
+def render_converters(
+    schema: ModelSchema, format_name: str, *, release_id: str, build_number: int
+) -> str:
     """Render dataset-named conversion functions for one format."""
-    lines = ['"""Generated SDE record converters."""', ""]
+    lines = _module_docstring(
+        "Generated SDE record converters.",
+        format_name=format_name,
+        release_id=release_id,
+        build_number=build_number,
+    )
     if format_name == "msgspec":
         lines += ["import msgspec", "", "from . import models", ""]
     else:

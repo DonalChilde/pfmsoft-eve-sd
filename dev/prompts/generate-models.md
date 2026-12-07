@@ -27,9 +27,7 @@ only schema report.
 
 Resolve the release once at the start of generation and use that release ID for
 the dataset list, schemas, and metadata, so a change to the current release
-cannot mix snapshots. Use the stored schema hashes from the selected release;
-do not recompute them from re-serialized schema dictionaries, which may have
-different bytes. As with other database queries, callers must coordinate
+cannot mix snapshots. As with other database queries, callers must coordinate
 generation with retention.
 
 If a model is generated directly from a downloaded release directory, support
@@ -246,13 +244,15 @@ For each selected format, generate a package with a `models.py` containing:
 - one root record class named `<DatasetName>Record` for each selected dataset;
 - nested and list item classes, reusing shared definitions when their schema
   names and fields match;
+- a common-model section followed by a dataset-model section, each sorted
+  alphabetically by model name, ignoring case;
 - an explicit key type or key alias for each dataset's `x-sde-key` field;
-- metadata for the format, release, build, and each selected dataset's schema
-  hash so generated output is reproducible and identifiable;
+- format, release, and build metadata in the module docstring;
 - no imports from `pfmsoft.eve_sd` or eve-sd runtime internals.
 
-Generate a sibling `converters.py` using package-relative model imports, with
-one function named exactly after each dataset. For example, callers can import
+Generate a sibling `converters.py` with the same format, release, and build
+metadata in its module docstring, package-relative model imports, and one
+function named exactly after each dataset. For example, callers can import
 `converters` from `eve_sde_msgspec` and use `converters.dogmaEffects`.
 Generate an `__init__.py` so each output is an importable package that can be
 copied into a consuming project. The selected format determines the package's
@@ -346,9 +346,9 @@ Treat each output format independently:
 - `TypedDict` expresses missing fields with `NotRequired`; null is included in
   the value type only when the schema permits it.
 - msgspec structs use `msgspec.UNSET` and `msgspec.UnsetType`.
-- Dataclasses use a distinct sentinel defined in the generated module, with
-  standard-library imports only. Do not default an absent non-nullable field
-  to `None`.
+- Dataclasses use `MISSING = sentinel("MISSING")` from Python 3.15, with
+  `MISSING` in the annotation and no third-party imports. Do not default an
+  absent non-nullable field to `None`.
 
 Verify how each format's conversion and serialization handle missing and null.
 Dataclass construction alone does not validate field types; explicitly document
@@ -452,11 +452,10 @@ The project's installed `msgspec.convert` can convert a `TypedDict` and its
 enum values, but silently drops unknown root and nested keys. The generated
 converter must not rely on that behavior for unknown-field handling.
 
-With postponed annotations, a prototype `TypedDict` exposed an optional
-`NotRequired` key in its runtime `__required_keys__`. Do not infer the
-converter's required and optional keys solely from that attribute; use the
-source schema's declarations. The experiment is specific to the installed
-Python version, so test actual generated output on supported interpreters.
+With `from __future__ import annotations`, a prototype `TypedDict` exposed an
+optional `NotRequired` key in its runtime `__required_keys__`. Generated models
+instead use Python 3.15's deferred annotations. Converters use schema-declared
+requiredness, and tests check the generated TypedDict's runtime key metadata.
 
 ## JSON Schema support
 
@@ -544,11 +543,8 @@ import does not perform full schema validation.
 - Generated model classes are application-owned, not eve-sd-owned.
 - Generation is deterministic for the selected schemas, format, and naming
   policy, regardless of dataset selection order.
-- Include source release ID/build and each dataset's schema hash in the
-  generated header.
-- Do not silently weaken unsupported types; report an error instead. Generated
-  output identifies source schema hashes so applications can review changes
-  between versions.
+- Include source release ID, build number, and format in the module docstring.
+- Do not silently weaken unsupported types; report an error instead.
 - Eve-sd is responsible for preserving raw records and schemas across
   schema-only changes. The consuming application is responsible for deciding
   whether to regenerate and migrate.
@@ -577,7 +573,7 @@ Use red/green tests for:
 - dataset-prefixed submodel names, including nested paths;
 - selected release and historical schema selection;
 - resolving the current release once, including a change to current during
-  generation, with schema hashes taken from that selected release;
+  generation;
 - an explicit format is required by both the API and CLI;
 - one-dataset, selected-dataset, and all-dataset generation into one models
   module per format, with converters in a separate module;
@@ -608,8 +604,8 @@ Use red/green tests for:
   through database queries with the inferred return type;
 - static type-checking of actual generated converter return types and their
   use with database query methods for all three formats;
-- TypedDict optional keys with postponed annotations, without relying solely
-  on runtime `__required_keys__`;
+- TypedDict optional keys with Python 3.15 deferred annotations, without
+  relying solely on runtime `__required_keys__`;
 - msgspec conversion and JSON decoding reject unknown root and nested
   properties while accepting supported mapping entries;
 - unknown fields and record key mismatch behavior.
@@ -657,8 +653,7 @@ dependencies, and use small fixtures before any full-SDE performance work.
 - [ ] Generated msgspec structs reject unknown root and nested properties.
 - [ ] JSON object keys remain strings, including numeric-looking keys.
 - [ ] `$ref`, union, enum, array, and unknown-property behavior is explicit.
-- [ ] The generated module identifies its release/build and each dataset's
-  schema hash.
+- [ ] The generated module identifies its release and build in its docstring.
 - [ ] CLI and Python API use the selected release consistently.
 - [ ] Both interfaces require an explicit supported output format.
 - [ ] Existing files are not overwritten without approval.

@@ -117,8 +117,9 @@ The JSON result lists generated files. Existing generated files are protected
 unless `--overwrite` is supplied; unrelated files are not replaced.
 
 Each selected format produces an `eve_sde_FORMAT` package with `models.py`
-and `converters.py`. Put the output directory on your application's import
-path, then use a dataset-named converter with a query:
+and `converters.py`. Shared models appear before dataset-specific models, with
+each section sorted alphabetically by name. Put the output directory on your
+application's import path, then use a dataset-named converter with a query:
 
 ```python
 from pathlib import Path
@@ -134,7 +135,8 @@ The equivalent Python API is
 `db.generate_models(output=Path("./generated"), formats=("msgspec",))`;
 it also accepts `datasets`, `release`, and `overwrite`. Generation uses stored
 schemas, not the contents of records. Coordinate it with retention as with
-other queries. Output includes release, build, and stored schema-hash metadata.
+other queries. The model and converter module docstrings identify the release,
+build, and format.
 Invalid Python names, naming collisions, unsupported schema constructs, and
 formatter failures stop generation before files are written. A filesystem
 failure during writing can leave some target files changed; the error identifies
@@ -145,10 +147,11 @@ regenerate models after schema changes or provide a different converter.
 `msgspec` validates values during conversion. TypedDict and dataclass
 converters construct nested objects and enums but do not generally validate
 scalar values. All formats distinguish omitted fields from explicit null;
-dataclasses use a `MISSING` sentinel that serializers must handle, including
-in nested objects. Number fields use `int | float`; integer formats `int32`
-and `int64` do not enforce ranges. Generated TypedDict and dataclass packages
-use only the standard library, while msgspec packages require msgspec.
+dataclasses use a Python 3.15 `sentinel("MISSING")` that serializers must
+handle, including in nested objects. Number fields use `int | float`; integer
+formats `int32` and `int64` do not enforce ranges. Generated TypedDict and
+dataclass packages use only the standard library, while msgspec packages
+require msgspec.
 
 ### Manage release history
 

@@ -39,6 +39,7 @@ class Model:
     """One generated record or nested object."""
 
     name: str
+    shared: bool = False
     fields: list[ModelField] = field(default_factory=list[ModelField])
 
 
@@ -85,7 +86,6 @@ _RESERVED = set(dir(builtins)) | {
     "IntEnum",
     "dataclass",
     "msgspec",
-    "Missing",
     "MISSING",
     "annotations",
 }
@@ -184,6 +184,7 @@ class SchemaParser:
         self.enums: dict[str, ModelEnum] = {}
         self._owners: dict[str, str] = {}
         self._definitions: dict[tuple[str, str], str] = {}
+        self._shared_names: set[str] = set()
         self._roots: dict[str, str] = {}
         self._active_references: set[tuple[str, str]] = set()
         self._prepare_names()
@@ -229,6 +230,8 @@ class SchemaParser:
                 owner = f"shared {name}" if is_shared else f"{dataset} $defs/{name}"
                 self._reserve(generated, owner, dataset, f"#/$defs/{name}")
                 self._definitions[(dataset, name)] = generated
+                if is_shared:
+                    self._shared_names.add(generated)
 
     def parse(self) -> ModelSchema:
         """Parse all selected schemas and return deterministic model definitions."""
@@ -493,7 +496,7 @@ class SchemaParser:
             or not set(required).issubset(properties)
         ):
             raise ValueError(f"{dataset} {path}: invalid required properties.")
-        model = Model(name)
+        model = Model(name, shared=name in self._shared_names)
         self.models[name] = model
         for field_name, raw in sorted(properties.items()):
             _identifier(field_name, dataset, f"{path}/properties/{field_name}")
