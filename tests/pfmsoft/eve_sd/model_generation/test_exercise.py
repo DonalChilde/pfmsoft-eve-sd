@@ -24,13 +24,13 @@ from pfmsoft.eve_sd.model_generation.exercise import (
     _verify_records,  # pyright: ignore[reportPrivateUsage]
     exercise_models,
 )
+from tests.pfmsoft.eve_sd.database.test_queries import _write_release  # pyright: ignore[reportPrivateUsage]
 from tests.pfmsoft.eve_sd.model_generation.test_generator import (
     SCHEMA,
 )
 from tests.pfmsoft.eve_sd.model_generation.test_generator import (
     imported_database as imported_database,
 )
-from tests.pfmsoft.eve_sd.test_database_queries import _write_release  # pyright: ignore[reportPrivateUsage]
 
 
 def test_exercise_verifies_all_formats_and_persists_report(

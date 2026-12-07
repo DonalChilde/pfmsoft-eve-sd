@@ -102,16 +102,19 @@ from pfmsoft.eve_sd import (
 Do not duplicate the dataclasses or aliases. A type imported through the root
 package must be the same object as the type imported through the subpackage.
 
-### What stays at the root
+### What stays outside model generation
 
 - [models.py](../../src/pfmsoft/eve_sd/models.py) retains shared types such as
   `DatasetSummary`, `ReleaseManifest`, `ImportSummary`, and `KeyType`.
 - [errors.py](../../src/pfmsoft/eve_sd/errors.py) remains the common exception
   hierarchy, including `ModelExerciseError`.
-- [database.py](../../src/pfmsoft/eve_sd/database.py) remains the public database
-  facade; its `generate_models()` signature and behavior do not change.
+- [facade.py](../../src/pfmsoft/eve_sd/database/facade.py) remains the public
+  database facade; its `generate_models()` signature and behavior do not change.
+  Its location follows the subsequent
+  [database reorganization](organize-database-package.md).
 - CLI command composition and the executable entry point do not move.
-- The database schema resource and `py.typed` remain in their current locations.
+- The database schema resource belongs to the database package; `py.typed`
+  remains at the root.
 
 The root `errors.py` type-checking imports must point to the relocated report
 and generation-result types.
@@ -251,7 +254,7 @@ Run the relocated generation/exercise tests with the existing dependent tests:
 ```bash
 uv run pytest \
   tests/pfmsoft/eve_sd/model_generation \
-  tests/pfmsoft/eve_sd/test_database_queries.py \
+  tests/pfmsoft/eve_sd/database/test_queries.py \
   tests/pfmsoft/eve_sd/cli/test_db.py \
   tests/dev/proof_scripts/test_model_retrieval.py
 ```

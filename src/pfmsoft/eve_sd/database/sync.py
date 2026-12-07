@@ -12,8 +12,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
+from pfmsoft.eve_sd.database.importer import import_sync_release
 from pfmsoft.eve_sd.errors import DatabaseError, TenantMismatchError
-from pfmsoft.eve_sd.importer import import_sync_release
 from pfmsoft.eve_sd.models import DownloadProgress, ImportSummary
 from pfmsoft.eve_sd.settings import LATEST
 

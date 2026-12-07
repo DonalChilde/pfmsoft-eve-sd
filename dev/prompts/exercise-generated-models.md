@@ -68,7 +68,7 @@ depend on the future file-backed store.
 - [schema.py](../../src/pfmsoft/eve_sd/model_generation/schema.py) and
   [render.py](../../src/pfmsoft/eve_sd/model_generation/render.py) already operate on
   schema-derived data rather than database records.
-- [SdeDatabase](../../src/pfmsoft/eve_sd/database.py) exposes full-dataset
+- [SdeDatabase](../../src/pfmsoft/eve_sd/database/facade.py) exposes full-dataset
   `get_records()` reads with an optional converter. Results are ordered
   `(key, record)` pairs materialized in memory.
 - [the CLI](../../src/pfmsoft/eve_sd/cli/db.py) currently exposes generation as

@@ -14,7 +14,7 @@ import msgspec
 import pytest
 
 from pfmsoft.eve_sd import SdeDatabase
-from tests.pfmsoft.eve_sd.test_database_queries import _write_release
+from tests.pfmsoft.eve_sd.database.test_queries import _write_release
 
 SCRIPT = Path(__file__).resolve().parents[3] / "dev/proof-scripts/model_retrieval.py"
 

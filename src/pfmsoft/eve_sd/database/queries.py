@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 import msgspec
 
 from pfmsoft.eve_sd.codecs import RECORD_DECODER
+from pfmsoft.eve_sd.database.release_dates import parse_release_date
 from pfmsoft.eve_sd.errors import (
     DatabaseError,
     DatasetNotFoundError,
@@ -32,7 +33,6 @@ from pfmsoft.eve_sd.models import (
     ReleaseManifest,
     ReleaseSummary,
 )
-from pfmsoft.eve_sd.release_dates import parse_release_date
 
 if TYPE_CHECKING:
     from pfmsoft.eve_sd.database import SdeDatabase

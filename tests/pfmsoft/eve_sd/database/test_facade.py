@@ -1,6 +1,9 @@
 """Tests for the rewrite-era SQLite database format."""
 
 import sqlite3
+import subprocess
+import sys
+from importlib.resources import files
 from pathlib import Path
 
 import pytest
@@ -20,8 +23,30 @@ def test_load_database_schema_resource() -> None:
     """The database DDL is loaded from the installed package resource."""
     schema = load_database_schema()
 
+    resource = files("pfmsoft.eve_sd.database").joinpath("database_schema.sql")
+    assert schema == resource.read_text(encoding="utf-8")
     assert "CREATE TABLE releases" in schema
     assert "CREATE TABLE records_str" in schema
+
+
+def test_public_database_imports_share_class_in_fresh_interpreter(
+    tmp_path: Path,
+) -> None:
+    """Canonical imports expose the same facade without initialization cycles."""
+    code = (
+        "from pfmsoft.eve_sd import SdeDatabase as root\n"
+        "from pfmsoft.eve_sd.database import SdeDatabase as package\n"
+        "from pfmsoft.eve_sd.database.facade import SdeDatabase as facade\n"
+        "assert root is package is facade\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_create_and_open_database(tmp_path: Path) -> None:

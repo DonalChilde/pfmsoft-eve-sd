@@ -14,11 +14,11 @@ from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Self, overload
 
-from pfmsoft.eve_sd import (
+from pfmsoft.eve_sd import model_generation
+from pfmsoft.eve_sd.database import (
     freshness,
     history,
     importer,
-    model_generation,
     queries,
     rollback,
     sync,
@@ -60,7 +60,9 @@ def load_database_schema() -> str:
         The SQL source used to initialize a new database.
     """
     return (
-        files("pfmsoft.eve_sd").joinpath(_SCHEMA_RESOURCE).read_text(encoding="utf-8")
+        files("pfmsoft.eve_sd.database")
+        .joinpath(_SCHEMA_RESOURCE)
+        .read_text(encoding="utf-8")
     )
 
 

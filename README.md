@@ -102,6 +102,18 @@ or `records`. `db get` converts the key to the dataset's declared integer or
 string type and exits with an error if the record is missing. `db records`
 returns ordered `[key, record]` pairs; its default page size is 100.
 
+The SQLite implementation lives in
+[`pfmsoft.eve_sd.database`](src/pfmsoft/eve_sd/database/__init__.py).
+Both `from pfmsoft.eve_sd import SdeDatabase` and
+`from pfmsoft.eve_sd.database import SdeDatabase` remain supported. The database
+package also exports `DATABASE_VERSION` and `load_database_schema`; database
+format and behavior are unchanged. Result types and exceptions remain in the
+root `models` and `errors` modules.
+
+Direct imports of the former root helper modules `queries`, `importer`, `sync`,
+`freshness`, `rollback`, `history`, and `release_dates` must now use
+`pfmsoft.eve_sd.database.<module>`. No compatibility aliases are provided.
+
 ### Generate application models
 
 Generate model packages from the schemas stored for a release:

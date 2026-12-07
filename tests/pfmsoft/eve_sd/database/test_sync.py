@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 from httpx2 import Client, MockTransport, Request, Response
 
-from pfmsoft.eve_sd import SdeClient, SdeDatabase, importer
+from pfmsoft.eve_sd import SdeClient, SdeDatabase
+from pfmsoft.eve_sd.database import importer
 from pfmsoft.eve_sd.errors import ReleaseImportError, TenantMismatchError
 from pfmsoft.eve_sd.models import DatasetManifest, RecordSchema
 

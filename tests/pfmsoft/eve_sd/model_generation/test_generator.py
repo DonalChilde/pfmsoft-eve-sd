@@ -16,7 +16,7 @@ import pytest
 from pfmsoft.eve_sd import SdeDatabase
 from pfmsoft.eve_sd.model_generation.render import render_converters, render_models
 from pfmsoft.eve_sd.model_generation.schema import SchemaParser
-from tests.pfmsoft.eve_sd.test_database_queries import _write_release  # pyright: ignore[reportPrivateUsage]
+from tests.pfmsoft.eve_sd.database.test_queries import _write_release  # pyright: ignore[reportPrivateUsage]
 
 
 def test_generation_package_owns_public_types() -> None:

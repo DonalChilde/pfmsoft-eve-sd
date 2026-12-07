@@ -2,7 +2,7 @@
 
 ## Status and goal
 
-Planning only; implementation has not started.
+Implementation is complete; validation evidence is recorded at the end.
 
 Consolidate SQLite-specific code under `pfmsoft.eve_sd.database`, following the
 [model-generation reorganization](organize-model-generation-package.md).
@@ -59,20 +59,20 @@ repository classes, factories, adapter layers, or backend-selection machinery.
 
 ### Module and resource moves
 
-The source links below describe the planning-time layout. Update maintained
-links when implementing the move.
+Former paths are recorded as historical context; destination links refer to
+the current layout.
 
-| Existing file | Destination inside `database/` |
+| Former file | Destination inside `database/` |
 | --- | --- |
-| [database.py](../../src/pfmsoft/eve_sd/database.py) | `facade.py` |
-| [queries.py](../../src/pfmsoft/eve_sd/queries.py) | `queries.py` |
-| [importer.py](../../src/pfmsoft/eve_sd/importer.py) | `importer.py` |
-| [sync.py](../../src/pfmsoft/eve_sd/sync.py) | `sync.py` |
-| [freshness.py](../../src/pfmsoft/eve_sd/freshness.py) | `freshness.py` |
-| [rollback.py](../../src/pfmsoft/eve_sd/rollback.py) | `rollback.py` |
-| [history.py](../../src/pfmsoft/eve_sd/history.py) | `history.py` |
-| [release_dates.py](../../src/pfmsoft/eve_sd/release_dates.py) | `release_dates.py` |
-| [database_schema.sql](../../src/pfmsoft/eve_sd/database_schema.sql) | `database_schema.sql` |
+| `database.py` | [facade.py](../../src/pfmsoft/eve_sd/database/facade.py) |
+| `queries.py` | [queries.py](../../src/pfmsoft/eve_sd/database/queries.py) |
+| `importer.py` | [importer.py](../../src/pfmsoft/eve_sd/database/importer.py) |
+| `sync.py` | [sync.py](../../src/pfmsoft/eve_sd/database/sync.py) |
+| `freshness.py` | [freshness.py](../../src/pfmsoft/eve_sd/database/freshness.py) |
+| `rollback.py` | [rollback.py](../../src/pfmsoft/eve_sd/database/rollback.py) |
+| `history.py` | [history.py](../../src/pfmsoft/eve_sd/database/history.py) |
+| `release_dates.py` | [release_dates.py](../../src/pfmsoft/eve_sd/database/release_dates.py) |
+| `database_schema.sql` | [database_schema.sql](../../src/pfmsoft/eve_sd/database/database_schema.sql) |
 
 ### Why freshness belongs here for now
 
@@ -201,13 +201,13 @@ requires a directly related adjustment.
 
 Mirror the implementation ownership without redesigning fixtures:
 
-| Existing test | Destination inside `tests/pfmsoft/eve_sd/database/` |
+| Former test | Destination inside `tests/pfmsoft/eve_sd/database/` |
 | --- | --- |
-| [test_database.py](../../tests/pfmsoft/eve_sd/test_database.py) | `test_facade.py` |
-| [test_database_queries.py](../../tests/pfmsoft/eve_sd/test_database_queries.py) | `test_queries.py` |
-| [test_importer.py](../../tests/pfmsoft/eve_sd/test_importer.py) | `test_importer.py` |
-| [test_sync.py](../../tests/pfmsoft/eve_sd/test_sync.py) | `test_sync.py` |
-| [test_history.py](../../tests/pfmsoft/eve_sd/test_history.py) | `test_history.py` |
+| `test_database.py` | [test_facade.py](../../tests/pfmsoft/eve_sd/database/test_facade.py) |
+| `test_database_queries.py` | [test_queries.py](../../tests/pfmsoft/eve_sd/database/test_queries.py) |
+| `test_importer.py` | [test_importer.py](../../tests/pfmsoft/eve_sd/database/test_importer.py) |
+| `test_sync.py` | [test_sync.py](../../tests/pfmsoft/eve_sd/database/test_sync.py) |
+| `test_history.py` | [test_history.py](../../tests/pfmsoft/eve_sd/database/test_history.py) |
 
 Freshness cases currently live in sync tests; rollback cases live in query
 tests. Keep that coverage intact rather than adding separate suites merely
@@ -304,3 +304,37 @@ A full-dataset performance matrix and new performance thresholds are unnecessary
 - Generated model source and versioned report contracts remain unchanged.
 - No old helper modules, resource copies, or compatibility shims remain.
 - File-backed storage and shared backend abstractions remain separate work.
+
+## Completion record
+
+- Moved all eight implementation modules and the SQL resource, added the
+  canonical package exports, and relocated the five test modules. Updated
+  helper/fixture imports and maintained documentation without legacy shims.
+- The pre-move baseline passed 166 tests. All 167 targeted tests passed after
+  relocation, including the new fresh-interpreter class-identity regression.
+  The existing SQL-resource test also checks the database package anchor.
+- SQL bytes, root result types, common exceptions, and root exports are
+  unchanged. All eight moved implementations have identical ASTs after
+  excluding import changes and the intended resource-anchor adjustment;
+  the complete `SdeDatabase` class AST is unchanged.
+- All nine representative generated Python files matched the captured baseline
+  byte-for-byte. Exercise-report fields and values matched apart from timings.
+- Ruff lint/format and whitespace checks passed. Pylance checked the moved
+  modules and affected test imports. Static analysis is not clean: diagnostics
+  remain in preserved runtime-validation, SQLite `lastrowid`, private-access,
+  and test-typing code (`reportUnnecessaryIsInstance`, `reportArgumentType`,
+  `reportPrivateUsage`, and unknown-type reports). No unrelated typing fixes
+  or suppressions were introduced.
+- Built the wheel offline without build isolation or dependency installation.
+  Verified all nine database-package Python files, byte-identical relocated SQL,
+  the model-generation worker, and root `py.typed`; obsolete root modules and
+  the root SQL resource are absent.
+- Wheel-loaded code created and reopened a new database, then opened the
+  development database without migration in query-only mode. Full `types`
+  retrieval and single-record lookup succeeded; all 53,959 records passed
+  exercising in each of dataclass, msgspec, and TypedDict formats. The
+  [smoke report](../proof-scripts/proof-output/database-package-smoke-our849_3/models/model-exercise.json)
+  remains in the ignored shared proof-output directory.
+- Maintained documentation links resolve and active Python code contains no
+  obsolete helper or query-fixture imports. File-backed storage remains
+  separate follow-up work.
