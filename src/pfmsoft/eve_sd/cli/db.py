@@ -13,6 +13,7 @@ from typing import Annotated
 import typer
 
 from pfmsoft.eve_sd import SdeClient, SdeDatabase
+from pfmsoft.eve_sd.cli.model_generation import generate_models
 from pfmsoft.eve_sd.cli.output import (
     DEFAULT_INDENT,
     IndentOption,
@@ -20,7 +21,6 @@ from pfmsoft.eve_sd.cli.output import (
     write_json,
 )
 from pfmsoft.eve_sd.errors import InvalidRecordKeyError
-from pfmsoft.eve_sd.model_generation import ModelExerciseOptions, ModelFormat
 from pfmsoft.eve_sd.settings import DEFAULT_TENANT
 
 app = typer.Typer(no_args_is_help=True, help="Manage a local SDE database.")
@@ -203,49 +203,23 @@ def models(
     counts, keys, model types, and normalized record values outside the timed
     reads. TypedDict converters are identity casts, not validation.
 
-    The command writes model-exercise.json alongside the generated packages.
+    With --exercise, the command writes model-exercise.json alongside the models.
     Failed checks produce a nonzero exit while preserving the report and models.
     Timings include SQLite retrieval, JSON decoding, and conversion, but not
     verification; they are exploratory rather than cold-cache benchmarks.
     """
     with report_errors(), SdeDatabase.open(db) as database:
-        if exercise_repeat is not None and not exercise:
-            raise ValueError("--exercise-repeat requires --exercise.")
-        options = (
-            ModelExerciseOptions(
-                repeats=exercise_repeat if exercise_repeat is not None else 1
-            )
-            if exercise
-            else None
-        )
-        selected: list[ModelFormat] = []
-        for value in formats:
-            match value:
-                case "typeddict" | "dataclass" | "msgspec":
-                    selected.append(value)
-                case _:
-                    raise ValueError(f"Unsupported model format {value!r}.")
-        if exercise:
-            typer.echo("Exercising generated models after generation...", err=True)
-        result = database.generate_models(
+        generate_models(
+            database,
             output=output,
-            formats=tuple(selected),
-            datasets=tuple(datasets) if datasets is not None else None,
+            formats=formats,
+            datasets=datasets,
             release=release,
             overwrite=overwrite,
-            exercise=options,
+            exercise=exercise,
+            exercise_repeat=exercise_repeat,
+            indent=indent,
         )
-        payload: dict[str, object] = {
-            "release_id": result.release_id,
-            "output": str(result.output),
-            "formats": result.formats,
-            "files": [str(path) for path in result.files],
-            "warnings": result.warnings,
-        }
-        if result.exercise_report is not None:
-            payload["exercise_report"] = result.exercise_report
-            payload["exercise_report_path"] = str(result.exercise_report_path)
-        write_json(payload, indent=indent)
 
 
 @app.command()

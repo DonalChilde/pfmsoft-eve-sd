@@ -8,6 +8,7 @@ from typing import Annotated
 import typer
 
 from pfmsoft.eve_sd import SdeClient
+from pfmsoft.eve_sd.cli.model_generation import generate_models
 from pfmsoft.eve_sd.cli.output import (
     DEFAULT_INDENT,
     IndentOption,
@@ -120,5 +121,69 @@ def verify(
                 "dataset": dataset,
                 "verified": True,
             },
+            indent=indent,
+        )
+
+
+@app.command()
+def models(
+    store: StoreOption,
+    output: Annotated[
+        Path,
+        typer.Option("--to", help="Directory for generated packages.", file_okay=False),
+    ],
+    formats: Annotated[
+        list[str],
+        typer.Option("--format", help="Model format; repeat for multiple formats."),
+    ],
+    datasets: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--dataset", help="Dataset to generate; repeat to select multiple."
+        ),
+    ] = None,
+    release: Annotated[
+        str | None,
+        typer.Option("--release", help="Retained release ID; defaults to current."),
+    ] = None,
+    overwrite: Annotated[
+        bool, typer.Option("--overwrite", help="Replace existing generated files.")
+    ] = False,
+    exercise: Annotated[
+        bool,
+        typer.Option(
+            "--exercise", help="Time full dataset reads and verify generated models."
+        ),
+    ] = False,
+    exercise_repeat: Annotated[
+        int | None,
+        typer.Option(
+            "--exercise-repeat", min=1, help="Trials per dataset; requires --exercise."
+        ),
+    ] = None,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Generate model packages for a file-store release.
+
+    With --exercise, an isolated worker times a full raw JSONL read and one
+    converted read per format for each dataset and trial. It then reads and
+    converts each dataset again to verify counts, model types, and values
+    outside the timers. TypedDict converters are identity casts, not validation.
+
+    With --exercise, the command writes model-exercise.json alongside the models.
+    Failed checks produce a nonzero exit while preserving the report and models.
+    Timings are exploratory and differ from SQLite's full-list retrieval.
+    """
+    with report_errors():
+        file_store = SdeFileStore.open(store)
+        generate_models(
+            file_store,
+            output=output,
+            formats=formats,
+            datasets=datasets,
+            release=release,
+            overwrite=overwrite,
+            exercise=exercise,
+            exercise_repeat=exercise_repeat,
             indent=indent,
         )

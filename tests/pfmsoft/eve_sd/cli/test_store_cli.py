@@ -136,3 +136,145 @@ def test_create_downloads_release_into_atomic_store(
     store = SdeFileStore.open(destination)
     assert store.get_release().release_id == "release-1"
     assert not list(tmp_path.glob(".downloaded-store.*"))
+
+
+def test_store_models_generates_without_exercise(tmp_path: Path) -> None:
+    """Generate selected formats for a retained file-store release."""
+    store = SdeFileStore.create(tmp_path / "store", tenant="test")
+    store.import_release(_release(tmp_path))
+    output = tmp_path / "generated"
+    args = [
+        "store",
+        "models",
+        "--store",
+        str(store.path),
+        "--to",
+        str(output),
+        "--format",
+        "dataclass",
+        "--format",
+        "msgspec",
+        "--dataset",
+        "types",
+        "--release",
+        "release-1",
+    ]
+
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["release_id"] == "release-1"
+    assert data["formats"] == ["dataclass", "msgspec"]
+    assert len(data["files"]) == 6
+    assert "exercise_report" not in data
+    assert not (output / "model-exercise.json").exists()
+
+    repeated = runner.invoke(app, args)
+    assert repeated.exit_code == 1
+    assert "already exists" in repeated.stderr
+    overwritten = runner.invoke(app, [*args, "--overwrite"])
+    assert overwritten.exit_code == 0, overwritten.output
+
+
+def test_store_models_exercises_selected_dataset(tmp_path: Path) -> None:
+    """Exercise flags produce a tagged report with progress only on stderr."""
+    store = SdeFileStore.create(tmp_path / "store", tenant="test")
+    store.import_release(_release(tmp_path))
+    output = tmp_path / "generated"
+    result = runner.invoke(
+        app,
+        [
+            "store",
+            "models",
+            "--store",
+            str(store.path),
+            "--to",
+            str(output),
+            "--format",
+            "typeddict",
+            "--format",
+            "msgspec",
+            "--dataset",
+            "types",
+            "--exercise",
+            "--exercise-repeat",
+            "2",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    report = data["exercise_report"]
+    assert report["source"]["kind"] == "file_store"
+    assert report["success"] is True
+    assert len(report["trials"]) == 4
+    assert Path(data["exercise_report_path"]).is_file()
+    assert "Exercising" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ([], "--format"),
+        (["--format", "unknown"], "Unsupported model format"),
+        (["--format", "msgspec", "--exercise-repeat", "2"], "requires --exercise"),
+        (
+            ["--format", "msgspec", "--exercise", "--exercise-repeat", "0"],
+            "greater than or equal",
+        ),
+    ],
+)
+def test_store_models_rejects_invalid_options(
+    tmp_path: Path, arguments: list[str], message: str
+) -> None:
+    """Invalid generation options fail without creating output."""
+    store = SdeFileStore.create(tmp_path / "store", tenant="test")
+    store.import_release(_release(tmp_path))
+    output = tmp_path / "generated"
+    result = runner.invoke(
+        app,
+        [
+            "store",
+            "models",
+            "--store",
+            str(store.path),
+            "--to",
+            str(output),
+            *arguments,
+        ],
+    )
+    assert result.exit_code != 0
+    assert message in result.output
+    assert not output.exists()
+
+
+def test_store_models_preserves_failed_exercise_report(tmp_path: Path) -> None:
+    """Failed conversions exit nonzero and retain the generated files and report."""
+    release = _write_release(
+        tmp_path,
+        release_id="release-1",
+        release_date="2026-12-01T11:07:01Z",
+        tables={"types": ("v1", SCHEMA, [{"id": 1, "unexpected": True}])},
+    )
+    store = SdeFileStore.create(tmp_path / "store", tenant="test")
+    store.import_release(release)
+    output = tmp_path / "generated"
+    result = runner.invoke(
+        app,
+        [
+            "store",
+            "models",
+            "--store",
+            str(store.path),
+            "--to",
+            str(output),
+            "--format",
+            "dataclass",
+            "--exercise",
+        ],
+    )
+    assert result.exit_code == 1, result.output
+    assert result.stdout == ""
+    assert "model-exercise.json" in result.stderr
+    report = json.loads((output / "model-exercise.json").read_text(encoding="utf-8"))
+    assert report["success"] is False
+    assert (output / "eve_sde_dataclass" / "models.py").is_file()

@@ -164,6 +164,13 @@ eve-sd db models --db ./data/sde.db --to ./generated \
   --format typeddict --format dataclass --format msgspec
 ```
 
+For a file store, use the same options with `store models`:
+
+```bash
+eve-sd store models --store ./data/sde-store --to ./generated \
+  --format typeddict --format dataclass --format msgspec
+```
+
 Select one or more formats; repeat `--dataset` to select datasets or omit it
 for all datasets. Use `--release RELEASE_ID` for a retained historical release.
 The JSON result lists generated files. Existing generated files are protected
@@ -240,11 +247,18 @@ eve-sd db models --db ./data/sde.db --to ./generated \
   --exercise --exercise-repeat 3
 ```
 
+For a file store:
+
+```bash
+eve-sd store models --store ./data/sde-store --to ./generated \
+  --format typeddict --format dataclass --format msgspec \
+  --exercise --exercise-repeat 3
+```
+
 `--exercise-repeat` requires `--exercise` and defaults to one trial when omitted.
-Omitting `--dataset` selects all datasets in the selected database release;
-otherwise only selected datasets and formats are exercised. The Python API
-also supports file-store sources through `store.generate_models`; the
-file-store CLI currently has no model-generation command.
+Omitting `--dataset` selects all datasets in the selected release; otherwise
+only selected datasets and formats are exercised. The Python API also supports
+file-store sources through `store.generate_models`.
 
 The equivalent Python API is:
 

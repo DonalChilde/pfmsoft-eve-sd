@@ -4,6 +4,10 @@ This directoy is a place for proof scripts. scripts, usualy python, that are use
 
 ## File-store model generation and exercise
 
+The same workflow is available through `eve-sd store models --exercise`; see
+the [application documentation](../../README.md#exercise-generated-models).
+The proof script remains useful for creating a unique run directory.
+
 From the repository root, generate all three model formats and exercise every
 dataset in the store's current release:
 
