@@ -278,10 +278,10 @@ duplicate report formats. Document that database and file-store timings use
 different read paths and are not directly comparable. Reserve later schema
 version bumps for incompatible changes.
 
-Keep `SdeFileStore` out of the root package API until a stable public surface is
-agreed; export it from its owning package with an explicit `__all__`. Keep its
-commands in a distinct CLI group; do not silently redirect existing `db`
-commands or imply that indexed database queries are available.
+Export `SdeFileStore` from both the root package and its owning package with an
+explicit `__all__`. Keep its commands in a distinct CLI group; do not silently
+redirect existing `db` commands or imply that indexed database queries are
+available.
 
 ## Implementation sequence
 

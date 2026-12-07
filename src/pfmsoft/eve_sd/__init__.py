@@ -1,9 +1,10 @@
 """Public API for downloading and querying EVE Online static data.
 
-The package exports the HTTP client, SQLite database facade, typed result
-models, manifest and record-schema parsers, and domain exceptions. Release
-import and query operations are methods on :class:`SdeDatabase`; downloads and
-remote discovery are methods on :class:`SdeClient`.
+The package exports the HTTP client, SQLite database facade, file store, typed
+result models, manifest and record-schema parsers, and domain exceptions.
+Release import and query operations are methods on :class:`SdeDatabase` and
+:class:`SdeFileStore`; downloads and remote discovery are methods on
+:class:`SdeClient`.
 """
 
 from importlib.metadata import version
@@ -36,6 +37,7 @@ from pfmsoft.eve_sd.errors import (
     SdeError,
     TenantMismatchError,
 )
+from pfmsoft.eve_sd.file_store import SdeFileStore
 from pfmsoft.eve_sd.metadata import parse_record_schema, parse_release_manifest
 from pfmsoft.eve_sd.model_generation import (
     FileStoreExerciseSource,
@@ -108,6 +110,7 @@ __all__ = [
     "SchemaError",
     "SdeDatabase",
     "SdeError",
+    "SdeFileStore",
     "SQLiteExerciseSource",
     "TenantSummary",
     "TenantMismatchError",

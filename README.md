@@ -105,14 +105,14 @@ on import or download and checked by `store verify` on demand, not during
 ordinary record iteration. The file store does not provide indexed record
 lookup, counts, publication filtering, or paging.
 
-The Python API is available from `pfmsoft.eve_sd.file_store` and keeps record
-reads lazy:
+The Python API exports `SdeFileStore` from both `pfmsoft.eve_sd` and
+`pfmsoft.eve_sd.file_store` and keeps record reads lazy:
 
 ```python
 from pathlib import Path
 
 from eve_sde_msgspec import converters
-from pfmsoft.eve_sd.file_store import SdeFileStore
+from pfmsoft.eve_sd import SdeFileStore
 
 store = SdeFileStore.open(Path("./data/sde-store"), tenant="tranquility")
 for record in store.iter_records("types"):

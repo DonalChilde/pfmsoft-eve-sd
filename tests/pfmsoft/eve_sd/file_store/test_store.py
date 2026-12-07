@@ -1,5 +1,7 @@
 """Tests for the directory-backed SDE store."""
 
+import subprocess
+import sys
 from pathlib import Path
 from shutil import copyfile
 from unittest.mock import Mock
@@ -17,6 +19,27 @@ SCHEMA: dict[str, object] = {
     "x-sde-key": "id",
     "properties": {"id": {"type": "integer"}},
 }
+
+
+def test_public_file_store_imports_share_class_in_fresh_interpreter(
+    tmp_path: Path,
+) -> None:
+    """Root and subpackage exports expose the same class without import cycles."""
+    code = (
+        "from pfmsoft.eve_sd import SdeFileStore as root\n"
+        "from pfmsoft.eve_sd.file_store import SdeFileStore as package\n"
+        "from pfmsoft.eve_sd.file_store.store import SdeFileStore as implementation\n"
+        "from pfmsoft.eve_sd import *\n"
+        "assert root is package is implementation is SdeFileStore\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.fixture
