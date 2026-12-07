@@ -6,8 +6,6 @@ and only garbage-collects dataset content or schemas no retained release
 references. The public database method defaults to a non-mutating preview.
 """
 
-from __future__ import annotations
-
 import sqlite3
 from datetime import datetime
 from typing import TYPE_CHECKING

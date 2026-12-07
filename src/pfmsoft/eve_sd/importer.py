@@ -11,8 +11,6 @@ The importer validates only the schema declarations needed for indexing; it
 does not attempt general JSON Schema validation of every record.
 """
 
-from __future__ import annotations
-
 import hashlib
 import sqlite3
 import tempfile

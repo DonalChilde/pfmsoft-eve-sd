@@ -1,16 +1,19 @@
 """Generate format-specific model packages from stored release schemas."""
 
-from __future__ import annotations
-
 import builtins
 import subprocess
 import sys
 from pathlib import Path
+from time import perf_counter
 from typing import TYPE_CHECKING
 
 from pfmsoft.eve_sd.model_render import render_converters, render_models
 from pfmsoft.eve_sd.model_schema import SchemaParser
-from pfmsoft.eve_sd.models import ModelFormat, ModelGenerationResult
+from pfmsoft.eve_sd.models import (
+    ModelExerciseOptions,
+    ModelFormat,
+    ModelGenerationResult,
+)
 
 if TYPE_CHECKING:
     from pfmsoft.eve_sd.database import SdeDatabase
@@ -24,6 +27,9 @@ _CONVERTER_RESERVED = set(dir(builtins)) | {
     "_SPECS",
     "_build",
     "_convert",
+    "RELEASE_ID",
+    "BUILD_NUMBER",
+    "RELEASE_DATE",
 }
 
 
@@ -62,8 +68,24 @@ def generate_models(
     datasets: tuple[str, ...] | None,
     release: str | None,
     overwrite: bool,
+    exercise: ModelExerciseOptions | None = None,
 ) -> ModelGenerationResult:
     """Render and write self-contained packages for a retained release."""
+    start = perf_counter()
+    if exercise is not None:
+        if database.connection.in_transaction:
+            raise ValueError(
+                "Commit or end the database transaction before exercising."
+            )
+        report_path = output / "model-exercise.json"
+        if report_path.resolve() == database.path.resolve():
+            raise ValueError(
+                "The exercise report must not replace the source database."
+            )
+        if not overwrite and (report_path.exists() or report_path.is_symlink()):
+            raise FileExistsError(f"Exercise report already exists: {report_path}")
+        if report_path.is_dir():
+            raise IsADirectoryError(f"Exercise report is a directory: {report_path}")
     if (
         isinstance(formats, str)
         or not formats
@@ -75,6 +97,7 @@ def generate_models(
     selected_formats = tuple(sorted(set(formats)))
     manifest = database.get_release(release)
     release_id = manifest.release_id
+    release_date = manifest.release_date.isoformat().replace("+00:00", "Z")
     available = {item.name: item for item in database.list_datasets(release_id)}
     selected = sorted(available if datasets is None else set(datasets))
     for dataset in selected:
@@ -100,6 +123,7 @@ def generate_models(
                 format_name,
                 release_id=release_id,
                 build_number=manifest.build_number,
+                release_date=release_date,
             ),
             filename="models.py",
         )
@@ -109,6 +133,7 @@ def generate_models(
                 format_name,
                 release_id=release_id,
                 build_number=manifest.build_number,
+                release_date=release_date,
             ),
             filename="converters.py",
         )
@@ -131,9 +156,22 @@ def generate_models(
                 "the failing path may be incomplete."
             ) from error
         changed.append(path)
-    return ModelGenerationResult(
+    result = ModelGenerationResult(
         release_id=release_id,
         output=output,
         formats=selected_formats,
         files=tuple(files),
     )
+    if exercise is not None:
+        from pfmsoft.eve_sd.model_exercise import exercise_models
+
+        return exercise_models(
+            database,
+            result=result,
+            manifest=manifest,
+            datasets=tuple(available[name] for name in selected),
+            options=exercise,
+            generation_seconds=perf_counter() - start,
+            overwrite=overwrite,
+        )
+    return result

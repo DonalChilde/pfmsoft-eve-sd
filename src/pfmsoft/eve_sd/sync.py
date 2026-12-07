@@ -6,8 +6,6 @@ is used and always removed. The database is changed only after the complete
 release is validated and ready for atomic publication.
 """
 
-from __future__ import annotations
-
 import sqlite3
 from collections.abc import Callable
 from pathlib import Path

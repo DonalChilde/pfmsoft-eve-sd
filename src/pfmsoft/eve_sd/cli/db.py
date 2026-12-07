@@ -20,7 +20,7 @@ from pfmsoft.eve_sd.cli.output import (
     write_json,
 )
 from pfmsoft.eve_sd.errors import InvalidRecordKeyError
-from pfmsoft.eve_sd.models import ModelFormat
+from pfmsoft.eve_sd.models import ModelExerciseOptions, ModelFormat
 from pfmsoft.eve_sd.settings import DEFAULT_TENANT
 
 app = typer.Typer(no_args_is_help=True, help="Manage a local SDE database.")
@@ -182,10 +182,31 @@ def models(
     overwrite: Annotated[
         bool, typer.Option("--overwrite", help="Replace existing generated files.")
     ] = False,
+    exercise: Annotated[
+        bool,
+        typer.Option(
+            "--exercise", help="Time full dataset reads and verify generated models."
+        ),
+    ] = False,
+    exercise_repeat: Annotated[
+        int | None,
+        typer.Option(
+            "--exercise-repeat", min=1, help="Trials per dataset; requires --exercise."
+        ),
+    ] = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
     """Generate self-contained model packages for a retained release."""
     with report_errors(), SdeDatabase.open(db) as database:
+        if exercise_repeat is not None and not exercise:
+            raise ValueError("--exercise-repeat requires --exercise.")
+        options = (
+            ModelExerciseOptions(
+                repeats=exercise_repeat if exercise_repeat is not None else 1
+            )
+            if exercise
+            else None
+        )
         selected: list[ModelFormat] = []
         for value in formats:
             match value:
@@ -193,23 +214,27 @@ def models(
                     selected.append(value)
                 case _:
                     raise ValueError(f"Unsupported model format {value!r}.")
+        if exercise:
+            typer.echo("Exercising generated models after generation...", err=True)
         result = database.generate_models(
             output=output,
             formats=tuple(selected),
             datasets=tuple(datasets) if datasets is not None else None,
             release=release,
             overwrite=overwrite,
+            exercise=options,
         )
-        write_json(
-            {
-                "release_id": result.release_id,
-                "output": str(result.output),
-                "formats": result.formats,
-                "files": [str(path) for path in result.files],
-                "warnings": result.warnings,
-            },
-            indent=indent,
-        )
+        payload: dict[str, object] = {
+            "release_id": result.release_id,
+            "output": str(result.output),
+            "formats": result.formats,
+            "files": [str(path) for path in result.files],
+            "warnings": result.warnings,
+        }
+        if result.exercise_report is not None:
+            payload["exercise_report"] = result.exercise_report
+            payload["exercise_report_path"] = str(result.exercise_report_path)
+        write_json(payload, indent=indent)
 
 
 @app.command()

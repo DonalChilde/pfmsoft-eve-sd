@@ -1,7 +1,5 @@
 """Parse the supported upstream JSON Schema subset for model generation."""
 
-from __future__ import annotations
-
 import builtins
 import json
 import keyword
@@ -88,6 +86,9 @@ _RESERVED = set(dir(builtins)) | {
     "msgspec",
     "MISSING",
     "annotations",
+    "RELEASE_ID",
+    "BUILD_NUMBER",
+    "RELEASE_DATE",
 }
 
 

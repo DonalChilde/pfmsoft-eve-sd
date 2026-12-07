@@ -7,8 +7,6 @@ index metadata before returning data, and record keys remain typed as declared
 by that schema.
 """
 
-from __future__ import annotations
-
 import hashlib
 import sqlite3
 from datetime import UTC, datetime

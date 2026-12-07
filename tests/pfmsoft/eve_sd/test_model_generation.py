@@ -107,6 +107,7 @@ def test_generate_packages_and_convert_records(
     result = imported_database.generate_models(
         output=output, formats=("typeddict", "dataclass", "msgspec")
     )
+    manifest = imported_database.get_release(result.release_id)
     assert result.release_id == "release-1"
     assert len(result.files) == 9
     monkeypatch.setattr(sys, "path", [str(output), *sys.path])
@@ -131,6 +132,10 @@ def test_generate_packages_and_convert_records(
         assert model_source.count("class Localized") == 1
         models: Any = importlib.import_module(f"{package}.models")
         converters: Any = importlib.import_module(f"{package}.converters")
+        for module in (models, converters):
+            assert module.RELEASE_ID == manifest.release_id
+            assert module.BUILD_NUMBER == manifest.build_number
+            assert module.RELEASE_DATE == "2026-12-01T11:07:01Z"
         record: Any = imported_database.get_record(
             "types", 1, converter=converters.types
         )
@@ -228,6 +233,67 @@ def test_generation_preflight_and_overwrite(
     assert other.read_text(encoding="utf-8") == "keep"
 
 
+def test_generated_metadata_uses_selected_release(
+    imported_database: SdeDatabase, tmp_path: Path
+) -> None:
+    """Historical generation uses its release date, not the current release's."""
+    release = _write_release(
+        tmp_path,
+        release_id="release-2",
+        release_date="2026-12-02T04:06:48.123456-07:00",
+        tables={"types": ("v2", SCHEMA, [{"id": 2, "name": {"en": "x"}, "status": 0}])},
+    )
+    imported_database.import_release(release)
+    for release_id, expected_date in (
+        ("release-1", "2026-12-01T11:07:01Z"),
+        ("release-2", "2026-12-02T11:06:48.123456Z"),
+    ):
+        result = imported_database.generate_models(
+            output=tmp_path / release_id / "generated",
+            formats=("typeddict", "dataclass", "msgspec"),
+            release=release_id,
+        )
+        for path in result.files:
+            if path.name == "__init__.py":
+                continue
+            constants = {
+                node.target.id: ast.literal_eval(node.value)
+                for node in ast.parse(path.read_text(encoding="utf-8")).body
+                if isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and node.value is not None
+                and node.target.id in {"RELEASE_ID", "BUILD_NUMBER", "RELEASE_DATE"}
+            }
+            assert constants == {
+                "RELEASE_ID": release_id,
+                "BUILD_NUMBER": 2026,
+                "RELEASE_DATE": expected_date,
+            }
+
+
+@pytest.mark.parametrize("name", ["RELEASE_ID", "BUILD_NUMBER", "RELEASE_DATE"])
+def test_metadata_names_cannot_be_shadowed(
+    imported_database: SdeDatabase, tmp_path: Path, name: str
+) -> None:
+    """Dataset converters and shared models cannot replace release metadata."""
+    schema = deepcopy(SCHEMA)
+    assert isinstance(schema["$defs"], dict)
+    schema["$defs"][name] = LOCALIZED
+    with pytest.raises(ValueError, match=name):
+        SchemaParser({"types": schema, "groups": schema}).parse()
+    release = _write_release(
+        tmp_path,
+        release_id="release-2",
+        release_date="2026-12-02T11:06:48Z",
+        tables={name: ("v1", SCHEMA, [])},
+    )
+    imported_database.import_release(release)
+    output = tmp_path / "generated"
+    with pytest.raises(ValueError, match=name):
+        imported_database.generate_models(output=output, formats=("typeddict",))
+    assert not output.exists()
+
+
 def test_unsupported_schema_rejected_before_writing(
     imported_database: SdeDatabase, tmp_path: Path
 ) -> None:
@@ -314,7 +380,13 @@ def test_recursive_object_and_encoded_reference(
     parsed = SchemaParser({"types": schema}).parse()
     model = next(model for model in parsed.models if model.name == "types_Café")
     assert model.fields[0].type.name == model.name
-    source = render_models(parsed, format_name, release_id="release", build_number=1)
+    source = render_models(
+        parsed,
+        format_name,
+        release_id="release",
+        build_number=1,
+        release_date="2026-12-01T11:07:01Z",
+    )
     module = types.ModuleType(f"recursive_{format_name}")
     monkeypatch.setitem(sys.modules, module.__name__, module)
     exec(compile(source, module.__name__, "exec", dont_inherit=True), module.__dict__)
@@ -353,10 +425,20 @@ def test_common_and_dataset_models_are_separately_sorted(format_name: str) -> No
         "properties": {"id": {"type": "integer"}},
     }
     parsed = SchemaParser({"types": first, "groups": second}).parse()
-    source = render_models(parsed, format_name, release_id="release", build_number=1)
+    source = render_models(
+        parsed,
+        format_name,
+        release_id="release",
+        build_number=1,
+        release_date="2026-12-01T11:07:01Z",
+    )
     reordered = SchemaParser({"groups": second, "types": first}).parse()
     assert source == render_models(
-        reordered, format_name, release_id="release", build_number=1
+        reordered,
+        format_name,
+        release_id="release",
+        build_number=1,
+        release_date="2026-12-01T11:07:01Z",
     )
     common = source.split("# Common models\n", 1)[1]
     common, remaining = common.split("# Dataset models\n", 1)
@@ -392,7 +474,13 @@ def test_generated_class_fields_cannot_shadow_runtime_names(
     properties[field_name] = {"type": "string"}
     parsed = SchemaParser({"types": schema}).parse()
     with pytest.raises(ValueError, match=field_name):
-        render_models(parsed, format_name, release_id="release", build_number=1)
+        render_models(
+            parsed,
+            format_name,
+            release_id="release",
+            build_number=1,
+            release_date="2026-12-01T11:07:01Z",
+        )
 
 
 def test_literal_unicode_is_preserved_in_generated_source(
@@ -405,13 +493,23 @@ def test_literal_unicode_is_preserved_in_generated_source(
     values = ["café", "🚀", '"""', "back\\slash"]
     properties["note"] = {"type": "string", "enum": values}
     parsed = SchemaParser({"types": schema}).parse()
-    source = render_models(parsed, "msgspec", release_id="release", build_number=1)
+    source = render_models(
+        parsed,
+        "msgspec",
+        release_id="release",
+        build_number=1,
+        release_date="2026-12-01T11:07:01Z",
+    )
     module = types.ModuleType("literal_unicode")
     monkeypatch.setitem(sys.modules, module.__name__, module)
     exec(compile(source, module.__name__, "exec", dont_inherit=True), module.__dict__)
     assert get_args(module.types_Note) == tuple(values)
     typed_source = render_models(
-        parsed, "typeddict", release_id="release", build_number=1
+        parsed,
+        "typeddict",
+        release_id="release",
+        build_number=1,
+        release_date="2026-12-01T11:07:01Z",
     )
     typed_tree = ast.parse(typed_source)
     record = next(
@@ -430,8 +528,23 @@ def test_release_id_is_safe_in_generated_docstring() -> None:
     release_id = 'release """ café \\path'
     parsed = SchemaParser({"types": SCHEMA}).parse()
     for render in (render_models, render_converters):
-        source = render(parsed, "typeddict", release_id=release_id, build_number=42)
+        source = render(
+            parsed,
+            "typeddict",
+            release_id=release_id,
+            build_number=42,
+            release_date="2026-12-01T11:07:01Z",
+        )
         docstring = ast.get_docstring(ast.parse(source))
         assert docstring is not None
         assert f"Release: {release_id}" in docstring
         assert "Build: 42" in docstring
+        metadata = next(
+            node
+            for node in ast.parse(source).body
+            if isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "RELEASE_ID"
+        )
+        assert metadata.value is not None
+        assert ast.literal_eval(metadata.value) == release_id

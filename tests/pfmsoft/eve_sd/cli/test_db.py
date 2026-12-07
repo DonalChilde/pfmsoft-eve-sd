@@ -173,6 +173,104 @@ def test_models_command_requires_format(database_path: Path, tmp_path: Path) -> 
     assert not output.exists()
 
 
+def test_models_command_exercises_selected_dataset(
+    database_path: Path, tmp_path: Path
+) -> None:
+    """Exercise flags produce JSON results while progress stays on stderr."""
+    release = _write_release(tmp_path)
+    with SdeDatabase.open(database_path) as database:
+        database.import_release(release)
+    output = tmp_path / "generated"
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "models",
+            "--db",
+            str(database_path),
+            "--to",
+            str(output),
+            "--format",
+            "typeddict",
+            "--format",
+            "msgspec",
+            "--dataset",
+            "names",
+            "--exercise",
+            "--exercise-repeat",
+            "2",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["exercise_report"]["success"] is True
+    assert len(data["exercise_report"]["trials"]) == 4
+    assert Path(data["exercise_report_path"]).is_file()
+    assert "Exercising" in result.stderr
+
+
+def test_models_command_reports_collected_exercise_failures(
+    database_path: Path, tmp_path: Path
+) -> None:
+    """A failed comparison preserves generated files/report and exits nonzero."""
+    release = _write_release(tmp_path)
+    with SdeDatabase.open(database_path) as database:
+        database.import_release(release)
+    output = tmp_path / "generated"
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "models",
+            "--db",
+            str(database_path),
+            "--to",
+            str(output),
+            "--format",
+            "dataclass",
+            "--format",
+            "msgspec",
+            "--exercise",
+        ],
+    )
+    assert result.exit_code == 1, result.output
+    assert result.stdout == ""
+    assert "2 failure(s)" in result.stderr
+    assert "model-exercise.json" in result.stderr
+    report = json.loads((output / "model-exercise.json").read_text(encoding="utf-8"))
+    assert report["success"] is False
+    assert sum(row["status"] == "passed" for row in report["trials"]) == 2
+    assert (output / "eve_sde_dataclass" / "models.py").is_file()
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [["--exercise-repeat", "2"], ["--exercise", "--exercise-repeat", "0"]],
+)
+def test_models_rejects_invalid_exercise_flags(
+    database_path: Path, tmp_path: Path, arguments: list[str]
+) -> None:
+    """Exercise-only or invalid repeat settings fail before creating outputs."""
+    output = tmp_path / "generated"
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "models",
+            "--db",
+            str(database_path),
+            "--to",
+            str(output),
+            "--format",
+            "msgspec",
+            *arguments,
+        ],
+    )
+    assert result.exit_code != 0
+    assert result.stdout == ""
+    assert not output.exists()
+
+
 def test_sync_uses_database_tenant_and_emits_only_json(
     database_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

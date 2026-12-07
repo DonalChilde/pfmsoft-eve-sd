@@ -7,8 +7,6 @@ operations that publish or prune snapshots use transactions so readers do not
 observe partially applied releases.
 """
 
-from __future__ import annotations
-
 import sqlite3
 from collections.abc import Callable
 from importlib.resources import files
@@ -35,6 +33,7 @@ from pfmsoft.eve_sd.models import (
     DownloadProgress,
     FreshnessReport,
     ImportSummary,
+    ModelExerciseOptions,
     ModelFormat,
     ModelGenerationResult,
     ReleaseManifest,
@@ -357,6 +356,7 @@ class SdeDatabase:
         datasets: tuple[str, ...] | None = None,
         release: str | None = None,
         overwrite: bool = False,
+        exercise: ModelExerciseOptions | None = None,
     ) -> ModelGenerationResult:
         """Generate model packages for the selected retained release.
 
@@ -366,15 +366,18 @@ class SdeDatabase:
             datasets: Dataset names, or ``None`` for every dataset.
             release: Retained release ID, or ``None`` for current.
             overwrite: Whether to replace existing generated target files.
+            exercise: Optional full-dataset timing and verification settings.
 
         Returns:
-            The resolved release, formats, and generated file paths.
+            The resolved release, formats, generated paths, and optional exercise report.
 
         Raises:
-            ValueError: If a format, dataset selection, or schema is unsupported.
+            ValueError: If generation inputs are invalid or exercising cannot safely start.
             FileExistsError: If a target already exists and overwrite is false.
             OSError: If the output cannot be written.
             DatabaseError: If the selected release or its schemas cannot be read.
+            ModelExerciseError: If exercising fails; includes files and report.
+            RuntimeError: If the exercise worker fails unexpectedly.
         """
         return model_generation.generate_models(
             self,
@@ -383,6 +386,7 @@ class SdeDatabase:
             datasets=datasets,
             release=release,
             overwrite=overwrite,
+            exercise=exercise,
         )
 
     def count(

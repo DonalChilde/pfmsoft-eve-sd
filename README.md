@@ -133,10 +133,16 @@ with SdeDatabase.open(Path("./data/sde.db")) as db:
 
 The equivalent Python API is
 `db.generate_models(output=Path("./generated"), formats=("msgspec",))`;
-it also accepts `datasets`, `release`, and `overwrite`. Generation uses stored
-schemas, not the contents of records. Coordinate it with retention as with
-other queries. The model and converter module docstrings identify the release,
-build, and format.
+it also accepts `datasets`, `release`, `overwrite`, and `exercise`. By default,
+generation uses stored schemas, not the contents of records. Coordinate it with
+retention as with other queries. The model and converter module docstrings
+identify the release, build, and format.
+Both modules also expose `RELEASE_ID: str`, `BUILD_NUMBER: int`, and
+`RELEASE_DATE: str` constants for programmatic checks and display. `RELEASE_DATE`
+is the selected release's ISO-8601 UTC timestamp ending in `Z`, preserving any
+fractional seconds; it is not the model generation time. The constants match
+across formats and between models and converters generated for the same release.
+
 Invalid Python names, naming collisions, unsupported schema constructs, and
 formatter failures stop generation before files are written. A filesystem
 failure during writing can leave some target files changed; the error identifies
@@ -155,6 +161,80 @@ handle, including in nested objects. Number fields use `int | float`; integer
 formats `int32` and `int64` do not enforce ranges. Generated TypedDict and
 dataclass packages use only the standard library, while msgspec packages
 require msgspec.
+
+### Exercise generated models
+
+Optionally retrieve and check every record after generating models:
+
+```bash
+eve-sd db models --db ./data/sde.db --to ./generated \
+  --format typeddict --format dataclass --format msgspec \
+  --exercise --exercise-repeat 3
+```
+
+`--exercise-repeat` requires `--exercise` and defaults to one trial when omitted.
+Omitting `--dataset` selects all datasets in the selected database release;
+otherwise only selected datasets and formats are exercised. File-backed sources
+are not supported.
+
+The equivalent Python API is:
+
+```python
+from pathlib import Path
+
+from pfmsoft.eve_sd import ModelExerciseError, ModelExerciseOptions, SdeDatabase
+
+with SdeDatabase.open(Path("./data/sde.db")) as db:
+    try:
+        result = db.generate_models(
+            output=Path("./generated"),
+            formats=("dataclass", "msgspec", "typeddict"),
+            exercise=ModelExerciseOptions(repeats=3),
+        )
+    except ModelExerciseError as error:
+        # Generated packages and the completed diagnostic report are preserved.
+        print(error.result.exercise_report_path)
+        raise
+    print(result.exercise_report_path)
+```
+
+The optional typed `result.exercise_report` contains each dataset/format/trial,
+failures, schema hashes, release identity, runtime versions, and timing summaries.
+It is also saved as `model-exercise.json` in the output root, outside the
+generated packages. Existing reports follow `--overwrite` protection, including
+preflight refusal before changing generated files. Report writing is atomic.
+Without exercising, no worker is started, no records are read, and both exercise
+result fields are `None`; existing CLI output is unchanged.
+
+Each trial times one complete `get_records()` call without conversion, then a
+complete read for each format using its generated converter. The raw baseline
+is shared across formats, not an additional baseline per format. Timings include
+SQLite retrieval, JSON decoding, and optional conversion. Verification checks
+every record's count, key, root model representation, and recursively normalized
+value, retaining scalar types and missing-versus-null distinctions.
+
+Generation, worker startup, generated imports, correctness checks, result
+disposal, and report writing are excluded from retrieval timings. Summaries are
+medians of full-selection totals per trial, not sums across repeats. Reads run
+in the reported format order without warmup or cache flushing; GC is collected
+before reads and remains enabled during them. These are exploratory end-to-end
+timings, not cold-cache benchmarks or full JSON Schema validation.
+
+Expected conversion/verification failures are collected across datasets and
+formats. A failed baseline blocks its comparisons while other datasets continue.
+Failed or blocked comparisons do not receive successful full-dataset statistics,
+and summaries exclude incomplete trials. Any collected failure raises
+`ModelExerciseError`, with `.report` and `.result` available to API callers.
+The CLI exits nonzero, leaves stdout empty, and reports the diagnostic path on
+stderr. Unexpected worker failures propagate explicitly and may prevent a
+completed report from being written.
+
+The worker loads freshly generated packages without changing the caller's
+import state and checks their release metadata before using them. It reopens
+the same database with the resolved release ID; end any active database
+transaction before requesting exercising. Coordinate retention with the entire
+operation. Memory must accommodate one raw dataset plus one converted dataset
+and the retrieval API's intermediate allocations.
 
 ### Manage release history
 

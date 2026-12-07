@@ -1,7 +1,5 @@
 """Render schema-derived Python model packages."""
 
-from __future__ import annotations
-
 import json
 from collections.abc import Iterator
 
@@ -26,6 +24,19 @@ def _module_docstring(
         f"Build: {build_number}",
         f"Format: {format_name}",
         '"""',
+        "",
+    ]
+
+
+def _module_constants(
+    *, release_id: str, build_number: int, release_date: str
+) -> list[str]:
+    """Render release metadata shared by models and converters."""
+    return [
+        "",
+        f"RELEASE_ID: str = {_literal(release_id)}",
+        f"BUILD_NUMBER: int = {build_number}",
+        f"RELEASE_DATE: str = {_literal(release_date)}",
         "",
     ]
 
@@ -109,6 +120,7 @@ def render_models(
     *,
     release_id: str,
     build_number: int,
+    release_date: str,
 ) -> str:
     """Render a deterministic models module for one format."""
     if format_name in ("dataclass", "msgspec"):
@@ -159,6 +171,9 @@ def render_models(
             "import msgspec",
         ]
     lines += [""]
+    lines += _module_constants(
+        release_id=release_id, build_number=build_number, release_date=release_date
+    )
     if format_name == "dataclass":
         lines += [
             "",
@@ -304,7 +319,12 @@ _CONVERTER_COLLECTION_HELPERS = """
 
 
 def render_converters(
-    schema: ModelSchema, format_name: str, *, release_id: str, build_number: int
+    schema: ModelSchema,
+    format_name: str,
+    *,
+    release_id: str,
+    build_number: int,
+    release_date: str,
 ) -> str:
     """Render dataset-named conversion functions for one format."""
     lines = _module_docstring(
@@ -318,6 +338,17 @@ def render_converters(
     elif format_name == "typeddict":
         lines += ["from typing import cast", "", "from . import models", ""]
     else:
+        lines += [
+            "import json",
+            "from typing import cast",
+            "",
+            "from . import models",
+            "",
+        ]
+    lines += _module_constants(
+        release_id=release_id, build_number=build_number, release_date=release_date
+    )
+    if format_name == "dataclass":
         specs: dict[str, list[list[object]]] = {
             model.name: [
                 [field.name, field.required, _spec(field.type)]
@@ -328,13 +359,6 @@ def render_converters(
         data = json.dumps(
             specs, ensure_ascii=True, separators=(",", ":"), sort_keys=True
         )
-        lines += [
-            "import json",
-            "from typing import cast",
-            "",
-            "from . import models",
-            "",
-        ]
         lines += ["_SPECS: dict[str, list[list[object]]] = json.loads("]
         lines += [
             f"    {_literal(data[index : index + 48])}"

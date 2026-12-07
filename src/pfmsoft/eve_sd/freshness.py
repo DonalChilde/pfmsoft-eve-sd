@@ -5,8 +5,6 @@ dataset membership and upstream data versions only; it does not compare
 schemas or record content. An empty local database is represented explicitly.
 """
 
-from __future__ import annotations
-
 import hashlib
 import sqlite3
 from typing import TYPE_CHECKING

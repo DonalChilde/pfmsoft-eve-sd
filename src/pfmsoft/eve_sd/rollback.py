@@ -6,8 +6,6 @@ and must pass manifest, schema, and membership checks before activation. Stored
 record content is not revalidated.
 """
 
-from __future__ import annotations
-
 import sqlite3
 from typing import TYPE_CHECKING
 
