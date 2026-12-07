@@ -1,15 +1,18 @@
 """Tests for incremental synchronization with the remote SDE service."""
 
 import json
+import os
 import sqlite3
 from pathlib import Path
 
 import pytest
 from httpx2 import Client, MockTransport, Request, Response
 
-from pfmsoft.eve_sd import SdeClient, SdeDatabase, importer
+from pfmsoft.eve_sd import SdeClient, SdeDatabase, SdeFileStore
+from pfmsoft.eve_sd.database import facade, importer
 from pfmsoft.eve_sd.errors import ReleaseImportError, TenantMismatchError
 from pfmsoft.eve_sd.models import DatasetManifest, RecordSchema
+from tests.pfmsoft.eve_sd.database.test_queries import _write_release  # pyright: ignore[reportPrivateUsage]
 
 SCHEMA = {
     "type": "object",
@@ -19,6 +22,97 @@ SCHEMA = {
         "published": {"type": "boolean"},
     },
 }
+
+
+def test_offline_sync_reuses_stored_records_and_checks_complete_download(
+    tmp_path: Path,
+) -> None:
+    """Local sync reuses versions but refuses an incomplete source."""
+    first = _write_release(
+        tmp_path,
+        release_id="r1",
+        release_date="2026-12-01T00:00:00Z",
+        tables={"types": ("v1", SCHEMA, [{"id": 1, "published": True}])},
+    )
+    second = _write_release(
+        tmp_path,
+        release_id="r2",
+        release_date="2026-12-02T00:00:00Z",
+        tables={"types": ("v1", SCHEMA, [{"id": 2, "published": True}])},
+    )
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="test") as database:
+        database.sync(first)
+        assert database.sync(second).reused == ("types",)
+        assert database.get_records("types") == [(1, {"id": 1, "published": True})]
+        (second / "data" / "types.jsonl").unlink()
+        with pytest.raises(ReleaseImportError, match="types"):
+            database.sync(second)
+        assert database.get_release().release_id == "r2"
+
+
+def test_offline_sync_reactivates_newer_retained_release(tmp_path: Path) -> None:
+    """Local sync advances a rolled-back database to a retained release."""
+    first = _write_release(
+        tmp_path,
+        release_id="r1",
+        release_date="2026-12-01T00:00:00Z",
+        tables={"types": ("v1", SCHEMA, [{"id": 1, "published": True}])},
+    )
+    second = _write_release(
+        tmp_path,
+        release_id="r2",
+        release_date="2026-12-02T00:00:00Z",
+        tables={"types": ("v2", SCHEMA, [{"id": 2, "published": False}])},
+    )
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="test") as database:
+        database.sync(first)
+        database.sync(second)
+        database.rollback(release="r1")
+        database.sync(second)
+        assert database.get_release().release_id == "r2"
+        with pytest.raises(ReleaseImportError, match="older"):
+            database.sync(first)
+        assert database.get_release().release_id == "r2"
+
+
+def test_offline_sync_rejects_retained_schema_conflict(tmp_path: Path) -> None:
+    """A retained release cannot be resynced with different schema bytes."""
+    release = _write_release(
+        tmp_path,
+        release_id="r1",
+        release_date="2026-12-01T00:00:00Z",
+        tables={"types": ("v1", SCHEMA, [{"id": 1, "published": True}])},
+    )
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="test") as database:
+        database.sync(release)
+        schema = release / "schemas" / "types.schema.json"
+        schema.write_text(schema.read_text() + " ", encoding="utf-8")
+        with pytest.raises(ReleaseImportError, match="match"):
+            database.sync(release)
+        assert database.get_release().release_id == "r1"
+
+
+def test_seeded_database_create_does_not_replace_racing_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Atomic publication refuses a destination created during seeding."""
+    release = _write_release(
+        tmp_path,
+        release_id="r1",
+        release_date="2026-12-01T00:00:00Z",
+        tables={"types": ("v1", SCHEMA, [{"id": 1, "published": True}])},
+    )
+    path = tmp_path / "sde.db"
+    link = os.link
+
+    def race(source: Path, destination: Path) -> None:
+        destination.write_bytes(b"existing")
+        link(source, destination)
+
+    monkeypatch.setattr(facade.os, "link", race)
+    with pytest.raises(FileExistsError):
+        SdeDatabase.create(path, tenant="test", source=release)
+    assert path.read_bytes() == b"existing"
 
 
 def _release(
@@ -77,6 +171,30 @@ def _client(
     )
 
 
+@pytest.mark.parametrize("backend", ["database", "store"])
+def test_create_from_remote_latest(tmp_path: Path, backend: str) -> None:
+    """Seed each backend using a caller-owned client with a mocked service."""
+    manifest, assets = _release(
+        "r1",
+        "2026-12-01T00:00:00Z",
+        {"types": ("v1", [{"id": 1, "published": True}])},
+    )
+    requested: list[str] = []
+    with _client({"latest": manifest}, assets, requested) as client:
+        if backend == "database":
+            with SdeDatabase.create(
+                tmp_path / "sde.db", tenant="tranquility", source=client
+            ) as database:
+                assert database.get_release().release_id == "r1"
+        else:
+            store = SdeFileStore.create(
+                tmp_path / "store", tenant="tranquility", source=client
+            )
+            assert store.get_release().release_id == "r1"
+        assert any(path.endswith("/latest/") for path in requested)
+        assert client.get_release().release_id == "r1"
+
+
 @pytest.mark.parametrize("records", [[{"id": 1, "published": True}], []])
 @pytest.mark.parametrize("prune_before_read", [True, False])
 def test_sync_fails_if_reused_content_is_pruned_before_publication(
@@ -105,7 +223,7 @@ def test_sync_fails_if_reused_content_is_pruned_before_publication(
     path = tmp_path / "sde.db"
 
     with (
-        SdeDatabase.create(path, tenant="tranquility") as database,
+        SdeDatabase.init(path, tenant="tranquility") as database,
         _client(
             latest, first_assets | second_assets | third_assets, requested
         ) as client,
@@ -179,7 +297,7 @@ def test_sync_downloads_only_new_versions_and_all_schemas(tmp_path: Path) -> Non
     requested: list[str] = []
 
     with (
-        SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database,
+        SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database,
         _client(latest, assets, requested) as client,
     ):
         first_result = database.sync(client)
@@ -213,10 +331,10 @@ def test_sync_downloads_only_new_versions_and_all_schemas(tmp_path: Path) -> Non
         ).fetchall() == [("added",), ("groups",), ("types",)]
 
         complete_directory = client.download_release(tmp_path / "full-download")
-        with SdeDatabase.create(
+        with SdeDatabase.init(
             tmp_path / "full.db", tenant="tranquility"
         ) as full_database:
-            full_database.import_release(complete_directory)
+            full_database.sync(complete_directory)
             for query in (
                 """
                 SELECT build_number, release_date, manifest_json, manifest_hash
@@ -271,7 +389,7 @@ def test_sync_activates_already_retained_latest_without_data_download(
     requested: list[str] = []
 
     with (
-        SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database,
+        SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database,
         _client(latest, first_assets | second_assets, requested) as client,
     ):
         database.sync(client)
@@ -315,7 +433,7 @@ def test_failed_sync_keeps_previous_release_current(tmp_path: Path) -> None:
     requested: list[str] = []
 
     with (
-        SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database,
+        SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database,
         _client(latest, first_assets | second_assets, requested) as client,
     ):
         database.sync(client)
@@ -350,7 +468,7 @@ def test_sync_reuses_stored_content_without_record_integrity_check(
     requested: list[str] = []
 
     with (
-        SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database,
+        SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database,
         _client(latest, first_assets | second_assets, requested) as client,
     ):
         database.sync(client)
@@ -377,7 +495,7 @@ def test_sync_rejects_a_client_for_another_tenant(tmp_path: Path) -> None:
     requested: list[str] = []
 
     with (
-        SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database,
+        SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database,
         _client(latest, {}, requested, tenant="singularity") as client,
     ):
         with pytest.raises(TenantMismatchError):
@@ -399,7 +517,7 @@ def test_freshness_reports_empty_database_and_remote_datasets_as_added(
     requested: list[str] = []
 
     with (
-        SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database,
+        SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database,
         _client(latest, assets, requested) as client,
     ):
         freshness = database.freshness(client)
@@ -407,10 +525,10 @@ def test_freshness_reports_empty_database_and_remote_datasets_as_added(
     assert freshness.is_empty is True
     assert freshness.local_release_id is None
     assert freshness.local_build_number is None
-    assert freshness.remote_release_id == "20261202T110648Z"
-    assert freshness.remote_build_number == 2026
+    assert freshness.target_release_id == "20261202T110648Z"
+    assert freshness.target_build_number == 2026
     assert [
-        (dataset.dataset, dataset.status, dataset.local_version, dataset.remote_version)
+        (dataset.dataset, dataset.status, dataset.local_version, dataset.target_version)
         for dataset in freshness.datasets
     ] == [("types", "added", None, "v1")]
     assert requested == ["/tranquility/latest/"]
@@ -442,7 +560,7 @@ def test_freshness_compares_dataset_versions_without_mutating_database(
     requested: list[str] = []
 
     with (
-        SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database,
+        SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database,
         _client(latest, first_assets | second_assets, requested) as client,
     ):
         database.sync(client)
@@ -454,14 +572,14 @@ def test_freshness_compares_dataset_versions_without_mutating_database(
         assert freshness.is_empty is False
         assert freshness.local_release_id == "20261201T110701Z"
         assert freshness.local_build_number == 2026
-        assert freshness.remote_release_id == "20261202T110648Z"
-        assert freshness.remote_build_number == 2026
+        assert freshness.target_release_id == "20261202T110648Z"
+        assert freshness.target_build_number == 2026
         assert [
             (
                 dataset.dataset,
                 dataset.status,
                 dataset.local_version,
-                dataset.remote_version,
+                dataset.target_version,
             )
             for dataset in freshness.datasets
         ] == [

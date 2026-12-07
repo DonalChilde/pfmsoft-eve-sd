@@ -1,7 +1,10 @@
 """Tests for release-aware database queries and rollback."""
 
 import json
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
+from typing import assert_type
 
 import pytest
 
@@ -120,9 +123,9 @@ def test_release_aware_queries_preserve_key_types_and_provenance(
         ),
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(first)
-        database.import_release(second)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(first)
+        database.sync(second)
 
         releases = database.list_releases()
         assert [item.release_id for item in releases] == [
@@ -185,6 +188,130 @@ def test_release_aware_queries_preserve_key_types_and_provenance(
             database.get_paged_records("types", offset=-1)
 
 
+def test_record_converters_preserve_query_semantics(tmp_path: Path) -> None:
+    """Converters transform selected records without changing keys or ordering."""
+
+    @dataclass(frozen=True)
+    class Item:
+        name: object
+
+    calls: list[dict[str, object]] = []
+
+    def convert(record: dict[str, object]) -> Item:
+        calls.append(record)
+        return Item(name=record["name"])
+
+    release = _write_release(
+        tmp_path,
+        release_id="earlier",
+        release_date="2026-12-01T11:07:01Z",
+        tables=_release_tables(
+            types_version="v1",
+            types_records=[
+                {"id": 2, "published": False, "name": "two"},
+                {"id": 1, "published": True, "name": "one"},
+            ],
+        ),
+    )
+    later = _write_release(
+        tmp_path,
+        release_id="later",
+        release_date="2026-12-02T11:06:48Z",
+        tables=_release_tables(types_version="v2", types_records=[]),
+    )
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(release)
+        database.sync(later)
+
+        assert_type(database.get_record("types", 1), dict[str, object] | None)
+        assert_type(
+            database.get_records("types"),
+            list[tuple[int | str, dict[str, object]]],
+        )
+        assert_type(
+            database.get_paged_records("types"),
+            list[tuple[int | str, dict[str, object]]],
+        )
+
+        def optional_converter(
+            converter: Callable[[dict[str, object]], Item] | None,
+        ) -> None:
+            assert_type(
+                database.get_record("types", 1, converter=converter),
+                dict[str, object] | Item | None,
+            )
+            assert_type(
+                database.get_records("types", converter=converter),
+                list[tuple[int | str, dict[str, object]]]
+                | list[tuple[int | str, Item]],
+            )
+            assert_type(
+                database.get_paged_records("types", converter=converter),
+                list[tuple[int | str, dict[str, object]]]
+                | list[tuple[int | str, Item]],
+            )
+
+        optional_converter(None)
+        single = database.get_record("types", 1, release="earlier", converter=convert)
+        assert_type(single, Item | None)
+        assert single == Item("one")
+        calls.clear()
+        assert database.get_record("types", 99, converter=convert) is None
+        assert calls == []
+
+        records = database.get_records("types", release="earlier", converter=convert)
+        assert_type(records, list[tuple[int | str, Item]])
+        assert records == [(1, Item("one")), (2, Item("two"))]
+        assert [record["id"] for record in calls] == [1, 2]
+        calls.clear()
+
+        page = database.get_paged_records(
+            "types", release="earlier", published=False, limit=1, converter=convert
+        )
+        assert_type(page, list[tuple[int | str, Item]])
+        assert page == [(2, Item("two"))]
+        assert [record["id"] for record in calls] == [2]
+        calls.clear()
+        assert database.get_paged_records(
+            "types", release="earlier", offset=1, limit=1, converter=convert
+        ) == [(2, Item("two"))]
+        assert [record["id"] for record in calls] == [2]
+        calls.clear()
+        assert database.get_records("types", converter=convert) == []
+        assert calls == []
+        assert database.get_records("names", converter=convert) == [
+            ("1", Item("1")),
+            ("Alpha", Item("Alpha")),
+        ]
+
+
+@pytest.mark.parametrize("method", ["get_record", "get_records", "get_paged_records"])
+def test_record_converter_errors_propagate(tmp_path: Path, method: str) -> None:
+    """Converter failures are not swallowed or mistaken for missing records."""
+    release = _write_release(
+        tmp_path,
+        release_id="earlier",
+        release_date="2026-12-01T11:07:01Z",
+        tables=_release_tables(
+            types_version="v1",
+            types_records=[{"id": 1, "published": True}],
+        ),
+    )
+
+    def fail(record: dict[str, object]) -> int:
+        raise ValueError(f"Cannot convert {record['id']}")
+
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(release)
+        with pytest.raises(ValueError, match="Cannot convert 1"):
+            if method == "get_record":
+                database.get_record("types", 1, converter=fail)
+            elif method == "get_records":
+                database.get_records("types", converter=fail)
+            else:
+                database.get_paged_records("types", converter=fail)
+
+
 def test_query_integer_bounds_match_sqlite(tmp_path: Path) -> None:
     """Query parameters accept SQLite's boundaries and reject larger integers."""
     minimum = -(2**63)
@@ -202,8 +329,8 @@ def test_query_integer_bounds_match_sqlite(tmp_path: Path) -> None:
         ),
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(release)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(release)
 
         assert database.get_record("types", minimum) == {
             "id": minimum,
@@ -243,9 +370,9 @@ def test_get_records_returns_all_records_for_selected_release(tmp_path: Path) ->
         release_date="2026-12-02T11:06:48Z",
         tables=_release_tables(types_version="v2", types_records=[]),
     )
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(first)
-        database.import_release(second)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(first)
+        database.sync(second)
 
         assert database.get_records("types") == []
         assert database.get_records("types", release="earlier") == [
@@ -285,8 +412,8 @@ def test_record_queries_filter_before_pagination(tmp_path: Path, key_type: str) 
         tables={"items": ("v1", schema, list(reversed(records)))},
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(release_dir)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(release_dir)
         assert database.get_records("items", published=None) == list(
             zip(keys, records, strict=True)
         )
@@ -332,9 +459,9 @@ def test_publication_filter_requires_selected_release_schema(
         tables={"items": ("v2", schema_without_published, [{"id": 2}])},
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(earlier)
-        database.import_release(later)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(earlier)
+        database.sync(later)
         assert database.get_records("items") == [(2, {"id": 2})]
         assert database.get_paged_records("items") == [(2, {"id": 2})]
         expected = [(1, {"id": 1, "published": True})] if published else []
@@ -356,7 +483,7 @@ def test_current_queries_report_no_release_for_empty_database(
     tmp_path: Path,
 ) -> None:
     """Current-snapshot APIs fail clearly until a release is imported."""
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
         assert database.list_releases() == []
         with pytest.raises(ReleaseNotFoundError):
             database.get_release()
@@ -387,10 +514,10 @@ def test_release_list_orders_by_utc_date_then_release_id(tmp_path: Path) -> None
         tables={},
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(earlier)
-        database.import_release(later)
-        database.import_release(tied)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(earlier)
+        database.sync(later)
+        database.sync(tied)
 
         assert [item.release_id for item in database.list_releases()] == [
             "release-tie",
@@ -422,9 +549,9 @@ def test_rollback_switches_to_intact_older_release_and_keeps_history(
         ),
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(first)
-        database.import_release(second)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(first)
+        database.sync(second)
 
         result = database.rollback(release="20261201T110701Z")
 
@@ -468,9 +595,9 @@ def test_rollback_rejects_unknown_newer_and_corrupt_targets_atomically(
         ),
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(first)
-        database.import_release(second)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(first)
+        database.sync(second)
 
         with pytest.raises(ReleaseNotFoundError):
             database.rollback(release="unknown")
@@ -505,9 +632,9 @@ def test_rollback_does_not_check_stored_record_integrity(
         ),
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(first)
-        database.import_release(second)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(first)
+        database.sync(second)
         content_id = database.connection.execute(
             """
             SELECT content_id FROM dataset_content
@@ -542,8 +669,8 @@ def test_corrupt_stored_record_raises_integrity_error(
         ),
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(release)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(release)
         database.connection.execute(
             "UPDATE records_int SET record_json = ?", (content,)
         )

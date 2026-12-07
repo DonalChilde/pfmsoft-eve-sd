@@ -6,16 +6,14 @@ is used and always removed. The database is changed only after the complete
 release is validated and ready for atomic publication.
 """
 
-from __future__ import annotations
-
 import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
+from pfmsoft.eve_sd.database.importer import import_sync_release
 from pfmsoft.eve_sd.errors import DatabaseError, TenantMismatchError
-from pfmsoft.eve_sd.importer import import_sync_release
 from pfmsoft.eve_sd.models import DownloadProgress, ImportSummary
 from pfmsoft.eve_sd.settings import LATEST
 

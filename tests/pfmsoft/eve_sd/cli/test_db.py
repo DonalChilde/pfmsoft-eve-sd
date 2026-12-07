@@ -49,7 +49,7 @@ def isolate_cli_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
 def database_path(tmp_path: Path) -> Path:
     """Create an empty test-tenant database and return its path."""
     path = tmp_path / "sde.db"
-    SdeDatabase.create(path, tenant="test").close()
+    SdeDatabase.init(path, tenant="test").close()
     return path
 
 
@@ -69,22 +69,27 @@ def test_init_creates_database_and_refuses_existing_path(tmp_path: Path) -> None
     assert "Error:" in repeated.stderr
 
 
-def test_import_passes_source_directory_and_emits_summary(
+def test_sync_passes_source_directory_and_emits_summary(
     database_path: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Import delegates the --from directory to the database and emits JSON."""
+    """Sync delegates the --from directory to the database and emits JSON."""
     source = tmp_path / "release"
     source.mkdir()
     received: list[Path] = []
 
-    def import_release(self: SdeDatabase, directory: Path) -> ImportSummary:
+    def sync(
+        self: SdeDatabase,
+        directory: Path,
+        *,
+        progress: Callable[[DownloadProgress], None] | None = None,
+    ) -> ImportSummary:
         received.append(directory)
         return SUMMARY
 
-    monkeypatch.setattr(SdeDatabase, "import_release", import_release)
+    monkeypatch.setattr(SdeDatabase, "sync", sync)
 
     result = runner.invoke(
-        app, ["db", "import", "--db", str(database_path), "--from", str(source)]
+        app, ["db", "sync", "--db", str(database_path), "--from", str(source)]
     )
 
     assert result.exit_code == 0, result.output
@@ -95,14 +100,14 @@ def test_import_passes_source_directory_and_emits_summary(
     assert "test" in result.stderr
 
 
-def test_import_reports_missing_database(tmp_path: Path) -> None:
+def test_sync_reports_missing_database(tmp_path: Path) -> None:
     """Commands that need a database open it rather than creating one."""
     path = tmp_path / "missing.db"
     source = tmp_path / "release"
     source.mkdir()
 
     result = runner.invoke(
-        app, ["db", "import", "--db", str(path), "--from", str(source)]
+        app, ["db", "sync", "--db", str(path), "--from", str(source)]
     )
 
     assert result.exit_code == 1
@@ -111,10 +116,200 @@ def test_import_reports_missing_database(tmp_path: Path) -> None:
     assert not path.exists()
 
 
+def test_create_sync_and_freshness_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Local database operations never construct a network client."""
+    release = _write_release(tmp_path)
+    path = tmp_path / "created.db"
+
+    def fail_client(*args: object, **kwargs: object) -> None:
+        raise AssertionError("offline operation constructed a client")
+
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.storage.SdeClient", fail_client)
+    created = runner.invoke(
+        app,
+        ["db", "create", "--db", str(path), "--from", str(release), "--tenant", "test"],
+    )
+    assert created.exit_code == 0, created.output
+    assert json.loads(created.stdout)["release_id"] == "r1"
+    assert "tenant cannot be verified" in created.stderr
+    synced = runner.invoke(
+        app, ["db", "sync", "--db", str(path), "--from", str(release)]
+    )
+    assert synced.exit_code == 0, synced.output
+    (release / "data" / "types.jsonl").unlink()
+    freshness = runner.invoke(
+        app, ["db", "freshness", "--db", str(path), "--from", str(release)]
+    )
+    assert freshness.exit_code == 0, freshness.output
+    assert json.loads(freshness.stdout)["target_release_id"] == "r1"
+
+
+def test_models_command_generates_selected_formats(
+    database_path: Path, tmp_path: Path
+) -> None:
+    """Model generation requires formats and reports generated package files."""
+    release = _write_release(tmp_path)
+    with SdeDatabase.open(database_path) as database:
+        database.sync(release)
+    output = tmp_path / "generated"
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "models",
+            "--db",
+            str(database_path),
+            "--to",
+            str(output),
+            "--format",
+            "dataclass",
+            "--format",
+            "msgspec",
+            "--dataset",
+            "types",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["release_id"] == "r1"
+    assert data["formats"] == ["dataclass", "msgspec"]
+    assert len(data["files"]) == 6
+    assert (output / "eve_sde_dataclass" / "models.py").is_file()
+    assert (output / "eve_sde_msgspec" / "converters.py").is_file()
+
+    repeated = runner.invoke(
+        app,
+        [
+            "db",
+            "models",
+            "--db",
+            str(database_path),
+            "--to",
+            str(output),
+            "--format",
+            "dataclass",
+        ],
+    )
+    assert repeated.exit_code == 1
+    assert repeated.stdout == ""
+    assert "already exists" in repeated.stderr
+
+
+def test_models_command_requires_format(database_path: Path, tmp_path: Path) -> None:
+    """A missing format is rejected without creating output."""
+    output = tmp_path / "generated"
+    result = runner.invoke(
+        app, ["db", "models", "--db", str(database_path), "--to", str(output)]
+    )
+    assert result.exit_code != 0
+    assert "--format" in result.output
+    assert not output.exists()
+
+
+def test_models_command_exercises_selected_dataset(
+    database_path: Path, tmp_path: Path
+) -> None:
+    """Exercise flags produce JSON results while progress stays on stderr."""
+    release = _write_release(tmp_path)
+    with SdeDatabase.open(database_path) as database:
+        database.sync(release)
+    output = tmp_path / "generated"
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "models",
+            "--db",
+            str(database_path),
+            "--to",
+            str(output),
+            "--format",
+            "typeddict",
+            "--format",
+            "msgspec",
+            "--dataset",
+            "names",
+            "--exercise",
+            "--exercise-repeat",
+            "2",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["exercise_report"]["success"] is True
+    assert len(data["exercise_report"]["trials"]) == 4
+    assert Path(data["exercise_report_path"]).is_file()
+    assert "Exercising" in result.stderr
+
+
+def test_models_command_reports_collected_exercise_failures(
+    database_path: Path, tmp_path: Path
+) -> None:
+    """A failed comparison preserves generated files/report and exits nonzero."""
+    release = _write_release(tmp_path)
+    with SdeDatabase.open(database_path) as database:
+        database.sync(release)
+    output = tmp_path / "generated"
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "models",
+            "--db",
+            str(database_path),
+            "--to",
+            str(output),
+            "--format",
+            "dataclass",
+            "--format",
+            "msgspec",
+            "--exercise",
+        ],
+    )
+    assert result.exit_code == 1, result.output
+    assert result.stdout == ""
+    assert "2 failure(s)" in result.stderr
+    assert "model-exercise.json" in result.stderr
+    report = json.loads((output / "model-exercise.json").read_text(encoding="utf-8"))
+    assert report["success"] is False
+    assert sum(row["status"] == "passed" for row in report["trials"]) == 2
+    assert (output / "eve_sde_dataclass" / "models.py").is_file()
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [["--exercise-repeat", "2"], ["--exercise", "--exercise-repeat", "0"]],
+)
+def test_models_rejects_invalid_exercise_flags(
+    database_path: Path, tmp_path: Path, arguments: list[str]
+) -> None:
+    """Exercise-only or invalid repeat settings fail before creating outputs."""
+    output = tmp_path / "generated"
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "models",
+            "--db",
+            str(database_path),
+            "--to",
+            str(output),
+            "--format",
+            "msgspec",
+            *arguments,
+        ],
+    )
+    assert result.exit_code != 0
+    assert result.stdout == ""
+    assert not output.exists()
+
+
 def test_sync_uses_database_tenant_and_emits_only_json(
     database_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Sync builds a client for the database tenant without progress chatter."""
+    """Sync builds a tenant client and reports progress on stderr."""
     tenants: list[str] = []
     progress_callbacks: list[Callable[[DownloadProgress], None] | None] = []
 
@@ -140,16 +335,17 @@ def test_sync_uses_database_tenant_and_emits_only_json(
             progress(DownloadProgress("types", "jsonl", 1, 2))
         return SUMMARY
 
-    monkeypatch.setattr("pfmsoft.eve_sd.cli.db.SdeClient", FakeClient)
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.storage.SdeClient", FakeClient)
     monkeypatch.setattr(SdeDatabase, "sync", sync)
 
     result = runner.invoke(app, ["db", "sync", "--db", str(database_path)])
 
     assert result.exit_code == 0, result.output
     assert tenants == ["test"]
-    assert progress_callbacks == [None]
+    assert len(progress_callbacks) == 1
+    assert progress_callbacks[0] is not None
     assert json.loads(result.stdout) == SUMMARY_JSON
-    assert result.stderr == ""
+    assert "[1/2] types (jsonl)" in result.stderr
 
 
 def _write_release(
@@ -218,7 +414,7 @@ def _write_release(
 def populated_path(database_path: Path, tmp_path: Path) -> Path:
     """Return a test database containing one imported release."""
     with SdeDatabase.open(database_path) as database:
-        database.import_release(_write_release(tmp_path / "releases"))
+        database.sync(_write_release(tmp_path / "releases"))
     return database_path
 
 
@@ -231,7 +427,7 @@ def history_path(database_path: Path, tmp_path: Path) -> Path:
             ("r2", "2026-12-02T11:06:48Z"),
             ("r3", "2026-12-03T11:06:48Z"),
         ):
-            database.import_release(
+            database.sync(
                 _write_release(
                     tmp_path / "releases",
                     release_id=release_id,
@@ -366,8 +562,8 @@ def test_freshness_uses_database_tenant_and_emits_report(
     report = FreshnessReport(
         local_release_id=None,
         local_build_number=None,
-        remote_release_id="r1",
-        remote_build_number=1,
+        target_release_id="r1",
+        target_build_number=1,
         is_empty=True,
         datasets=(DatasetFreshness("types", "added", None, "v1"),),
     )
@@ -382,7 +578,7 @@ def test_freshness_uses_database_tenant_and_emits_report(
         def __exit__(self, *args: object) -> None:
             return None
 
-    monkeypatch.setattr("pfmsoft.eve_sd.cli.db.SdeClient", FakeClient)
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.storage.SdeClient", FakeClient)
     monkeypatch.setattr(SdeDatabase, "freshness", lambda self, client: report)
 
     output = _invoke_json("freshness", "--db", str(database_path))
@@ -391,15 +587,15 @@ def test_freshness_uses_database_tenant_and_emits_report(
     assert output == {
         "local_release_id": None,
         "local_build_number": None,
-        "remote_release_id": "r1",
-        "remote_build_number": 1,
+        "target_release_id": "r1",
+        "target_build_number": 1,
         "is_empty": True,
         "datasets": [
             {
                 "dataset": "types",
                 "status": "added",
                 "local_version": None,
-                "remote_version": "v1",
+                "target_version": "v1",
             }
         ],
     }
@@ -436,7 +632,7 @@ def test_indent_formats_json_output(
             ["db", name]
             for name in (
                 "init",
-                "import",
+                "create",
                 "sync",
                 "freshness",
                 "releases",

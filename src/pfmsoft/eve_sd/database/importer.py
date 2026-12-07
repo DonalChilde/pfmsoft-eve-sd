@@ -11,8 +11,6 @@ The importer validates only the schema declarations needed for indexing; it
 does not attempt general JSON Schema validation of every record.
 """
 
-from __future__ import annotations
-
 import hashlib
 import sqlite3
 import tempfile
@@ -79,22 +77,9 @@ class _StagedDataset:
     records_staged: bool
 
 
-def import_release(database: SdeDatabase, directory: Path) -> ImportSummary:
-    """Validate and publish a complete offline release directory.
-
-    Unlike sync publication, this path requires every dataset JSONL file to be
-    present. It never silently moves the active release backward and does not
-    activate an already-retained release as a side effect.
-    """
-    return _import_release(
-        database,
-        directory,
-        reuse_stored_content=False,
-        activate_existing=False,
-    )
-
-
-def import_sync_release(database: SdeDatabase, directory: Path) -> ImportSummary:
+def import_sync_release(
+    database: SdeDatabase, directory: Path, *, complete: bool = False
+) -> ImportSummary:
     """Publish a sync download, reusing stored data omitted from staging.
 
     Sync may omit JSONL files whose dataset/version content is already stored.
@@ -105,8 +90,7 @@ def import_sync_release(database: SdeDatabase, directory: Path) -> ImportSummary
     return _import_release(
         database,
         directory,
-        reuse_stored_content=True,
-        activate_existing=True,
+        reuse_present_content=complete,
     )
 
 
@@ -230,8 +214,7 @@ def _import_release(
     database: SdeDatabase,
     directory: Path,
     *,
-    reuse_stored_content: bool,
-    activate_existing: bool,
+    reuse_present_content: bool = False,
 ) -> ImportSummary:
     """Stage input files, then atomically publish one complete snapshot.
 
@@ -265,9 +248,8 @@ def _import_release(
                     staging_connection,
                     release_dir,
                     manifest,
-                    reuse_connection=(
-                        database.connection if reuse_stored_content else None
-                    ),
+                    reuse_connection=database.connection,
+                    reuse_present_content=reuse_present_content,
                 )
                 return _publish_release(
                     database,
@@ -275,7 +257,6 @@ def _import_release(
                     manifest_bytes,
                     manifest,
                     staged_datasets,
-                    activate_existing=activate_existing,
                 )
     except ReleaseImportError:
         raise
@@ -295,6 +276,7 @@ def _stage_datasets(
     manifest: ReleaseManifest,
     *,
     reuse_connection: sqlite3.Connection | None,
+    reuse_present_content: bool = False,
 ) -> list[_StagedDataset]:
     """Validate schemas and stream records into a temporary SQLite database.
 
@@ -315,6 +297,16 @@ def _stage_datasets(
             raise ReleaseImportError(
                 f"Invalid schema for dataset {dataset_name!r}: {error}"
             ) from error
+        if reuse_present_content and reuse_connection is not None:
+            row = reuse_connection.execute(
+                "SELECT 1 FROM dataset_content WHERE dataset_name = ? AND data_version = ?",
+                (dataset_name, table.version),
+            ).fetchone()
+            if row is not None:
+                staged.append(
+                    _stored_dataset(reuse_connection, table, schema, schema_bytes)
+                )
+                continue
         if not data_path.is_file():
             if data_path.exists() or data_path.is_symlink():
                 raise ReleaseImportError(
@@ -513,8 +505,6 @@ def _publish_release(
     manifest_bytes: bytes,
     manifest: ReleaseManifest,
     staged_datasets: list[_StagedDataset],
-    *,
-    activate_existing: bool,
 ) -> ImportSummary:
     """Insert a validated snapshot and update current in one transaction.
 
@@ -534,8 +524,7 @@ def _publish_release(
             (manifest.release_id,),
         ).fetchone()
         if existing_release is not None:
-            if activate_existing:
-                _reject_older_release(connection, current_release_id, manifest)
+            _reject_older_release(connection, current_release_id, manifest)
             _verify_existing_release(
                 connection,
                 manifest_bytes,
@@ -549,7 +538,7 @@ def _publish_release(
                 current_membership,
                 manifest.tables,
             )
-            if activate_existing and current_release_id != manifest.release_id:
+            if current_release_id != manifest.release_id:
                 connection.execute(
                     "UPDATE database_settings SET current_release_id = ? "
                     "WHERE singleton = 1",

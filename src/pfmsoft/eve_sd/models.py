@@ -14,7 +14,7 @@ KeyType = Literal["integer", "string"]
 DownloadAssetType = Literal["jsonl", "schema"]
 """Asset kinds reported by download progress callbacks."""
 FreshnessStatus = Literal["added", "removed", "changed", "unchanged"]
-"""Local-to-remote dataset status; it describes data versions, not schemas."""
+"""Local-to-target dataset status; it describes data versions, not schemas."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,9 +67,9 @@ class ImportSummary:
 
 @dataclass(frozen=True, slots=True)
 class DatasetFreshness:
-    """Local-to-remote data-version status for one dataset.
+    """Local-to-target data-version status for one dataset.
 
-    Missing local or remote versions indicate the dataset is absent from that
+    Missing local or target versions indicate the dataset is absent from that
     snapshot. ``unchanged`` compares upstream data versions only and makes no
     claim that the JSON schemas are identical.
     """
@@ -77,22 +77,22 @@ class DatasetFreshness:
     dataset: str
     status: FreshnessStatus
     local_version: str | None
-    remote_version: str | None
+    target_version: str | None
 
 
 @dataclass(frozen=True, slots=True)
 class FreshnessReport:
-    """Metadata comparison between local current and remote latest releases.
+    """Metadata comparison between local current and a target release.
 
-    ``is_empty`` distinguishes an uninitialized database from a matching
+    ``is_empty`` distinguishes an empty storage target from a matching
     snapshot; when true, both local release fields are ``None``. ``datasets``
     describes data membership and version changes only.
     """
 
     local_release_id: str | None
     local_build_number: int | None
-    remote_release_id: str
-    remote_build_number: int
+    target_release_id: str
+    target_build_number: int
     is_empty: bool
     datasets: tuple[DatasetFreshness, ...]
 

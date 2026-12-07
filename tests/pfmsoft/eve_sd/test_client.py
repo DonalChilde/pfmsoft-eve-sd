@@ -308,6 +308,41 @@ def test_download_refuses_existing_destination_before_fetching_assets(
     assert sentinel.read_text() == "keep"
 
 
+def test_download_does_not_replace_destination_created_during_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A destination created after the last existence check is not overwritten."""
+    destination = tmp_path / "release-1"
+    original_is_symlink = Path.is_symlink
+    checks = 0
+    created_inode: int | None = None
+
+    def race(path: Path) -> bool:
+        nonlocal checks, created_inode
+        if path == destination:
+            checks += 1
+            if checks == 2:
+                path.mkdir()
+                created_inode = path.stat().st_ino
+                return False
+        return original_is_symlink(path)
+
+    def handler(request: Request) -> Response:
+        if request.url.path.endswith("/latest/"):
+            return Response(200, json=MANIFEST)
+        return Response(200, content=b"data")
+
+    monkeypatch.setattr(Path, "is_symlink", race)
+    with _client(handler) as sde, pytest.raises(FileExistsError):
+        sde.download_release(tmp_path)
+
+    assert checks == 2
+    assert created_inode is not None
+    assert destination.stat().st_ino == created_inode
+    assert list(destination.iterdir()) == []
+    assert list(tmp_path.iterdir()) == [destination]
+
+
 def test_failed_download_removes_staging_directory(tmp_path: Path) -> None:
     """A failed asset download does not publish an incomplete release."""
     manifest_bytes = json.dumps(MANIFEST).encode()
@@ -423,8 +458,8 @@ def test_downloaded_release_can_be_imported(tmp_path: Path) -> None:
     with _client(handler) as sde:
         release_dir = sde.download_release(tmp_path / "downloads")
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        result = database.import_release(release_dir)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        result = database.sync(release_dir)
 
         assert result.release_id == "release-1"
         assert database.connection.execute(

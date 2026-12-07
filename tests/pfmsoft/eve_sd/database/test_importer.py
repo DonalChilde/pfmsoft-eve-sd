@@ -86,8 +86,8 @@ def test_import_release_stores_records_schema_and_publication_index(
     )
     database_path = tmp_path / "sde.db"
 
-    with SdeDatabase.create(database_path, tenant="tranquility") as database:
-        result = database.import_release(release)
+    with SdeDatabase.init(database_path, tenant="tranquility") as database:
+        result = database.sync(release)
 
         assert result.release_id == "20261201T110701Z"
         assert result.added == ("types",)
@@ -132,8 +132,8 @@ def test_schema_without_published_stores_null_publication_values(
         dataset="names",
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(release)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(release)
 
         assert database.connection.execute(
             "SELECT record_key, published FROM records_str"
@@ -165,9 +165,9 @@ def test_invalid_release_is_rejected_without_publishing(
         schema=schema,
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
         with pytest.raises(ReleaseImportError):
-            database.import_release(release)
+            database.sync(release)
 
         assert database.connection.execute(
             "SELECT COUNT(*) FROM releases"
@@ -193,9 +193,9 @@ def test_import_reuses_identical_content_and_is_idempotent(tmp_path: Path) -> No
         records=records,
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(first)
-        result = database.import_release(second)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(first)
+        result = database.sync(second)
 
         assert result.added == ()
         assert result.changed == ()
@@ -208,7 +208,7 @@ def test_import_reuses_identical_content_and_is_idempotent(tmp_path: Path) -> No
             "SELECT COUNT(*) FROM records_int"
         ).fetchone() == (1,)
 
-        repeated = database.import_release(second)
+        repeated = database.sync(second)
         assert repeated.reused == ("types",)
         assert database.connection.execute(
             "SELECT current_release_id FROM database_settings"
@@ -232,14 +232,14 @@ def test_same_dataset_version_reuses_stored_content(
         records=[{"id": 2, "published": True}, {"id": 3, "published": True}],
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(first)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(first)
 
-        result = database.import_release(second)
+        result = database.sync(second)
 
         assert result.reused == ("types",)
         assert database.get_records("types") == [(1, {"id": 1, "published": True})]
-        assert database.import_release(second).reused == ("types",)
+        assert database.sync(second).reused == ("types",)
 
 
 def test_compatible_schema_change_reuses_dataset_content(tmp_path: Path) -> None:
@@ -266,9 +266,9 @@ def test_compatible_schema_change_reuses_dataset_content(tmp_path: Path) -> None
         schema=updated_schema,
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(first)
-        database.import_release(second)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(first)
+        database.sync(second)
 
         assert database.connection.execute(
             "SELECT COUNT(*) FROM dataset_content"
@@ -306,11 +306,11 @@ def test_incompatible_publication_schema_change_is_rejected(
         },
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(first)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(first)
 
         with pytest.raises(IncompatibleSchemaError):
-            database.import_release(second)
+            database.sync(second)
 
         assert database.connection.execute(
             "SELECT current_release_id FROM database_settings"
@@ -339,9 +339,9 @@ def test_incomplete_or_mismatched_release_is_rejected(
         )
         release = renamed
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
         with pytest.raises(ReleaseImportError):
-            database.import_release(release)
+            database.sync(release)
 
         assert database.connection.execute(
             "SELECT COUNT(*) FROM releases"
@@ -363,11 +363,11 @@ def test_older_release_cannot_replace_current(tmp_path: Path) -> None:
         records=[{"id": 1, "published": True}],
     )
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
-        database.import_release(newer)
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
+        database.sync(newer)
 
         with pytest.raises(ReleaseImportError):
-            database.import_release(older)
+            database.sync(older)
 
         assert database.connection.execute(
             "SELECT current_release_id FROM database_settings"
@@ -393,6 +393,6 @@ def test_malformed_or_non_object_record_lines_are_rejected(
     )
     (release / "data" / "types.jsonl").write_text(line, encoding="utf-8")
 
-    with SdeDatabase.create(tmp_path / "sde.db", tenant="tranquility") as database:
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
         with pytest.raises(ReleaseImportError, match=message):
-            database.import_release(release)
+            database.sync(release)
