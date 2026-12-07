@@ -33,19 +33,49 @@ uv run eve-sd --help
 
 ## Get started
 
-Discover the available tenants and releases, then create and sync a database:
+### Choose a storage backend
+
+Both backends store tenant-bound release snapshots, support incremental sync,
+retain historical releases, and can generate and exercise models from stored
+schemas. They are separate stores; neither is an automatic replacement for or
+migration of the other.
+
+|             | SQLite database                                                                 | File store                                              |
+| ----------- | ------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Best for    | Looking up records by key, paging, counting, or filtering by publication status | Sequentially reading whole datasets with bounded memory |
+| Stored data | Records and indexes in a SQLite file                                            | Original JSONL files and schemas in a directory         |
+| Read API    | Single records or lists of `(key, record)` pairs                                | Iterator of record dictionaries or converted objects    |
+| CLI         | `eve-sd db`                                                                     | `eve-sd store`                                          |
+| History     | Rollback and range retention                                                    | Rollback through the Python API; all releases retained  |
+| Integrity   | Import checks record keys and index-related schema metadata                     | Asset hashes recorded on ingest, checked on demand      |
+
+Neither backend performs full JSON Schema validation on import. File-store
+import does not parse every record; malformed JSONL is reported when read.
+Model exercising performs additional conversion and value checks but is not
+full schema validation.
+
+Discover the available tenants and releases:
 
 ```bash
 eve-sd remote tenants
 eve-sd remote releases --tenant tranquility
 eve-sd remote release --release latest
+```
+
+`tranquility` is the default tenant and `latest` is the default remote release.
+Choose one of the following workflows; both bind their storage to a tenant.
+
+### SQLite: indexed queries
+
+Create an empty database, sync its first release, and query it:
+
+```bash
 eve-sd db init --db ./data/sde.db --tenant tranquility
 eve-sd db sync --db ./data/sde.db
 eve-sd db datasets --db ./data/sde.db
 eve-sd db get --db ./data/sde.db --dataset types --key 34
 ```
 
-`tranquility` is the default tenant and `latest` is the default remote release.
 Each database is bound to the tenant chosen at initialization. `db init` creates
 missing parent directories but refuses to replace an existing path; all other
 database commands require an existing database.
@@ -56,38 +86,12 @@ atomically, leaving the previous current release intact if the operation fails.
 It reports dataset additions, changes, reuse, and removals, not record-level
 differences. Use `db freshness --db ./data/sde.db` to compare local current
 data versions and membership with remote latest without changing the database.
-Freshness does not compare schemas.
+Freshness does not compare schemas. See [Query SQLite data](#query-sqlite-data)
+and [Manage release history](#manage-release-history) for more operations.
 
-### Download and import separately
+### File store: sequential reads
 
-For an offline import, download a complete release first:
-
-```bash
-eve-sd download --to ./downloads --release latest
-# Substitute the release ID returned in the JSON result.
-eve-sd db import --db ./data/sde.db --from ./downloads/RELEASE_ID
-```
-
-The download contains every dataset and schema, organized as:
-
-```text
-downloads/RELEASE_ID/
-  RELEASE_ID-manifest.json
-  data/DATASET.jsonl
-  schemas/DATASET.schema.json
-```
-
-The output root and missing parent directories are created as needed. A
-release is staged before publication, and an existing release directory is
-never overwritten. Import reads the complete directory without contacting the
-service and atomically publishes the validated release. A download does not
-identify its tenant, so import cannot verify it: ensure the download uses the
-same tenant as the database. The CLI warns on stderr before importing.
-
-### Directory-backed store
-
-Use the separate `store` command group when whole-dataset file access is more
-useful than SQLite's indexed queries:
+Create a store and seed it with the latest release, then sync or verify it:
 
 ```bash
 eve-sd store create --store ./data/sde-store --tenant tranquility --download
@@ -96,36 +100,49 @@ eve-sd store verify --store ./data/sde-store
 eve-sd store verify --store ./data/sde-store --release RELEASE_ID --dataset types
 ```
 
-For an offline create, replace `--download` with
-`--from ./downloads/RELEASE_ID`. Exactly one source is required. The local
-release directory does not identify its originating tenant; the selected
-tenant is an association supplied by the caller. Sync reuses unchanged dataset
-files and retains each release as an immutable snapshot. Digests are recorded
-on import or download and checked by `store verify` on demand, not during
-ordinary record iteration. The file store does not provide indexed record
-lookup, counts, publication filtering, or paging.
+`store create` requires exactly one of `--download` or `--from PATH` and
+refuses an existing destination. It stages the initial release before
+publishing the store, so a failed create does not leave a usable empty store.
+Subsequent syncs download changed dataset versions and reuse unchanged files.
+The store keeps published releases and uses a current-release pointer; it has
+no automatic retention or garbage collection. Treat the store as
+single-writer: concurrent mutations are not supported.
 
-The Python API exports `SdeFileStore` from both `pfmsoft.eve_sd` and
-`pfmsoft.eve_sd.file_store` and keeps record reads lazy:
+Use the [file-store Python API](#file-store-python-api) to inspect releases,
+access paths, and iterate records. The CLI does not offer indexed queries,
+record counts, publication filtering, paging, or history management for the
+file store.
 
-```python
-from pathlib import Path
+### Download and import separately
 
-from eve_sde_msgspec import converters
-from pfmsoft.eve_sd import SdeFileStore
+To keep a complete download for offline import into either backend, use fresh
+destination paths:
 
-store = SdeFileStore.open(Path("./data/sde-store"), tenant="tranquility")
-for record in store.iter_records("types"):
-    ...
-for model in store.iter_records("types", converter=converters.types):
-    ...
+```bash
+eve-sd download --to ./downloads --release latest --tenant tranquility
+# Substitute the release ID returned by download.
+eve-sd db init --db ./data/sde.db --tenant tranquility
+eve-sd db import --db ./data/sde.db --from ./downloads/RELEASE_ID
+# Alternatively, create a file store from the same download:
+eve-sd store create --store ./data/sde-store --tenant tranquility \
+  --from ./downloads/RELEASE_ID
 ```
 
-Each iterator owns and closes its file handle. `store.generate_models(...)`
-uses the store's schemas and can accept `exercise=ModelExerciseOptions(...)`
-to verify generated models through streaming JSONL reads.
+The download contains every dataset and schema:
 
-### Query data
+```text
+downloads/RELEASE_ID/
+  RELEASE_ID-manifest.json
+  data/DATASET.jsonl
+  schemas/DATASET.schema.json
+```
+
+Download and import stage releases before publication and do not overwrite
+existing release directories. A downloaded directory does not identify its
+tenant, so offline import cannot verify it. Ensure it matches the tenant
+assigned to the database or store; the CLI warns on stderr.
+
+### Query SQLite data
 
 ```bash
 eve-sd db releases --db ./data/sde.db
@@ -192,11 +209,11 @@ with SdeDatabase.open(Path("./data/sde.db")) as db:
 ```
 
 The equivalent Python API is
-`db.generate_models(output=Path("./generated"), formats=("msgspec",))`;
-it also accepts `datasets`, `release`, `overwrite`, and `exercise`. By default,
-generation uses stored schemas, not the contents of records. Coordinate it with
-retention as with other queries. The model and converter module docstrings
-identify the release, build, and format.
+`db.generate_models(output=Path("./generated"), formats=("msgspec",))`, or the
+same call on `store`. Both accept `datasets`, `release`, `overwrite`, and
+`exercise`. By default, generation uses stored schemas, not the contents of
+records. Coordinate it with retention as with other queries. The model and
+converter module docstrings identify the release, build, and format.
 Both modules also expose `RELEASE_ID: str`, `BUILD_NUMBER: int`, and
 `RELEASE_DATE: str` constants for programmatic checks and display. `RELEASE_DATE`
 is the selected release's ISO-8601 UTC timestamp ending in `Z`, preserving any
@@ -394,9 +411,16 @@ User-Agent.
 
 ## Python API
 
-Use `SdeClient` for remote operations and `SdeDatabase` for local storage.
-Both support context managers. The following creates a new database; use
-`SdeDatabase.open(path)` for an existing one:
+Import `SdeClient`, `SdeDatabase`, and `SdeFileStore` from `pfmsoft.eve_sd`.
+The client owns its HTTP connection unless one is injected. `SdeDatabase`
+owns an open SQLite connection; both support context managers. `SdeFileStore`
+holds no open connection and is not a context manager; each record iterator
+owns its file handle.
+
+### SQLite Python API
+
+The following creates a new database; use `SdeDatabase.open(path)` for an
+existing one:
 
 ```python
 from pathlib import Path
@@ -455,7 +479,7 @@ call it either. Converter exceptions propagate. A converter returning `None`
 for a found record cannot be distinguished from a missing record by the return
 value alone. Without a converter, the methods continue to return dictionaries.
 
-### Storage and validation
+### SQLite storage and validation
 
 Release snapshots reference dataset content by dataset and upstream data
 version. The upstream version is authoritative: already-stored content is
@@ -465,6 +489,70 @@ validate the manifest, required files, schema fields used for indexing, and
 record keys before publishing. They do not perform full JSON Schema validation.
 All records are retained, including unpublished records. Publication filtering
 is available through the Python record-listing methods.
+
+### File-store Python API
+
+Create an empty store and sync it, or use `SdeFileStore.open(path)` for an
+existing store. Unlike CLI `store create`, Python `create()` only creates the
+empty store; the following `sync()` supplies its first release:
+
+```python
+from pathlib import Path
+
+from pfmsoft.eve_sd import SdeClient, SdeFileStore
+
+store = SdeFileStore.create(Path("./data/sde-store"), tenant="tranquility")
+with SdeClient(tenant=store.tenant) as client:
+    report = store.sync(client)
+    print(report.release_id, report.added, report.changed)
+
+print(store.get_release().release_id)
+print(store.list_releases())
+print(store.list_datasets())
+print(store.get_schema("types"))
+print(store.dataset_path("types"))  # Path to the stored JSONL asset
+
+for record in store.iter_records("types"):
+    print(record)
+```
+
+For an offline import into an empty store, use
+`store.import_release(Path("./downloads/RELEASE_ID"))` instead of `sync()`.
+The caller must ensure the download belongs to the store's tenant. Both
+`sync()` and `import_release()` publish a release as current; `sync()` accepts
+an optional `progress` callback receiving `DownloadProgress` events.
+
+`iter_records()` decodes one JSON object at a time in file order. It returns
+dictionaries by default; pass a converter to yield converted objects instead.
+For example, after generating the msgspec models and putting the output on the
+import path:
+
+```python
+from eve_sde_msgspec import converters
+
+for model in store.iter_records("types", converter=converters.types):
+    print(model)
+```
+
+Read errors and malformed records are reported during iteration; they are not
+silently skipped. Exhaust or explicitly close a partially consumed iterator to
+release its file handle. `get_release()`, `list_datasets()`, `get_schema()`,
+`dataset_path()`, and `iter_records()` can select a retained release using
+`release=RELEASE_ID`. `store.rollback(release=OLDER_RELEASE_ID)` changes the
+current pointer without removing releases. There is no file-store retention
+command or API in this version.
+
+File-store snapshots consist of the original release manifest, JSONL datasets,
+schemas, and local metadata under the store directory. Reused assets may live
+in an earlier release directory; do not edit or remove those files while using
+the store. Newly imported or downloaded assets are hashed once. Ordinary
+iteration does not re-hash them. To check for later corruption, run
+`store.verify()` or use the CLI `store verify`; add `release=` and/or
+`dataset=` to narrow the check. Verification reads the selected data and
+schema assets in full and checks their recorded sizes and SHA-256 digests.
+These locally recorded digests detect accidental changes, not authenticity.
+If verification fails, restore from a known-good source or create a fresh
+store; verification does not repair files.
 
 ### Embed the CLI
 
