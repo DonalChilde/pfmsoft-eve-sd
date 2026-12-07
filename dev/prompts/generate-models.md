@@ -270,7 +270,9 @@ schemas. Verify those separately using the actual generated packages.
 
 Emit Python source already formatted according to this project's Ruff
 configuration. Running `ruff format` on a generated file must make no changes;
-the generator must not require consumers to run a formatter afterward.
+the generator must not require consumers to run a formatter afterward. Ruff is
+an approved runtime dependency and is run during generation with a fixed
+configuration; formatter failures abort before any output is written.
 
 Identify shared definitions across all selected schemas, not only within one
 dataset. Reuse a model only when its schema name and all its fields match.

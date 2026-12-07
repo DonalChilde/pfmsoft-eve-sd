@@ -7,6 +7,7 @@ field names; manifest ``raw`` mappings preserve fields not modeled here.
 
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
 KeyType = Literal["integer", "string"]
@@ -15,6 +16,19 @@ DownloadAssetType = Literal["jsonl", "schema"]
 """Asset kinds reported by download progress callbacks."""
 FreshnessStatus = Literal["added", "removed", "changed", "unchanged"]
 """Local-to-remote dataset status; it describes data versions, not schemas."""
+ModelFormat = Literal["typeddict", "dataclass", "msgspec"]
+"""Supported generated model package formats."""
+
+
+@dataclass(frozen=True, slots=True)
+class ModelGenerationResult:
+    """Files generated from one retained release."""
+
+    release_id: str
+    output: Path
+    formats: tuple[ModelFormat, ...]
+    files: tuple[Path, ...]
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

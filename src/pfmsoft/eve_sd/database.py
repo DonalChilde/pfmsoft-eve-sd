@@ -16,7 +16,15 @@ from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Self, overload
 
-from pfmsoft.eve_sd import freshness, history, importer, queries, rollback, sync
+from pfmsoft.eve_sd import (
+    freshness,
+    history,
+    importer,
+    model_generation,
+    queries,
+    rollback,
+    sync,
+)
 from pfmsoft.eve_sd.errors import (
     DatabaseError,
     DatabaseFormatError,
@@ -27,6 +35,8 @@ from pfmsoft.eve_sd.models import (
     DownloadProgress,
     FreshnessReport,
     ImportSummary,
+    ModelFormat,
+    ModelGenerationResult,
     ReleaseManifest,
     ReleaseSummary,
     RetainReleaseRangeResult,
@@ -338,6 +348,42 @@ class SdeDatabase:
                 corrupt.
         """
         return queries.get_schema(self, dataset, release=release)
+
+    def generate_models(
+        self,
+        *,
+        output: Path,
+        formats: tuple[ModelFormat, ...],
+        datasets: tuple[str, ...] | None = None,
+        release: str | None = None,
+        overwrite: bool = False,
+    ) -> ModelGenerationResult:
+        """Generate model packages for the selected retained release.
+
+        Args:
+            output: Directory in which format-specific packages are written.
+            formats: One or more explicitly selected model formats.
+            datasets: Dataset names, or ``None`` for every dataset.
+            release: Retained release ID, or ``None`` for current.
+            overwrite: Whether to replace existing generated target files.
+
+        Returns:
+            The resolved release, formats, and generated file paths.
+
+        Raises:
+            ValueError: If a format, dataset selection, or schema is unsupported.
+            FileExistsError: If a target already exists and overwrite is false.
+            OSError: If the output cannot be written.
+            DatabaseError: If the selected release or its schemas cannot be read.
+        """
+        return model_generation.generate_models(
+            self,
+            output=output,
+            formats=formats,
+            datasets=datasets,
+            release=release,
+            overwrite=overwrite,
+        )
 
     def count(
         self,

@@ -20,6 +20,7 @@ from pfmsoft.eve_sd.cli.output import (
     write_json,
 )
 from pfmsoft.eve_sd.errors import InvalidRecordKeyError
+from pfmsoft.eve_sd.models import ModelFormat
 from pfmsoft.eve_sd.settings import DEFAULT_TENANT
 
 app = typer.Typer(no_args_is_help=True, help="Manage a local SDE database.")
@@ -158,6 +159,59 @@ def schema(
     """Show the complete stored upstream JSON schema for one dataset."""
     with report_errors(), SdeDatabase.open(db) as database:
         write_json(database.get_schema(dataset, release=release), indent=indent)
+
+
+@app.command()
+def models(
+    db: DatabaseOption,
+    output: Annotated[
+        Path,
+        typer.Option(
+            "--output", help="Directory for generated packages.", file_okay=False
+        ),
+    ],
+    formats: Annotated[
+        list[str],
+        typer.Option("--format", help="Model format; repeat for multiple formats."),
+    ],
+    datasets: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--dataset", help="Dataset to generate; repeat to select multiple."
+        ),
+    ] = None,
+    release: ReleaseOption = None,
+    overwrite: Annotated[
+        bool, typer.Option("--overwrite", help="Replace existing generated files.")
+    ] = False,
+    indent: IndentOption = DEFAULT_INDENT,
+) -> None:
+    """Generate self-contained model packages for a retained release."""
+    with report_errors(), SdeDatabase.open(db) as database:
+        selected: list[ModelFormat] = []
+        for value in formats:
+            match value:
+                case "typeddict" | "dataclass" | "msgspec":
+                    selected.append(value)
+                case _:
+                    raise ValueError(f"Unsupported model format {value!r}.")
+        result = database.generate_models(
+            output=output,
+            formats=tuple(selected),
+            datasets=tuple(datasets) if datasets is not None else None,
+            release=release,
+            overwrite=overwrite,
+        )
+        write_json(
+            {
+                "release_id": result.release_id,
+                "output": str(result.output),
+                "formats": result.formats,
+                "files": [str(path) for path in result.files],
+                "warnings": result.warnings,
+            },
+            indent=indent,
+        )
 
 
 @app.command()

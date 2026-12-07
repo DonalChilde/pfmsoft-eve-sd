@@ -102,6 +102,54 @@ or `records`. `db get` converts the key to the dataset's declared integer or
 string type and exits with an error if the record is missing. `db records`
 returns ordered `[key, record]` pairs; its default page size is 100.
 
+### Generate application models
+
+Generate model packages from the schemas stored for a release:
+
+```bash
+eve-sd db models --db ./data/sde.db --output ./generated \
+  --format typeddict --format dataclass --format msgspec
+```
+
+Select one or more formats; repeat `--dataset` to select datasets or omit it
+for all datasets. Use `--release RELEASE_ID` for a retained historical release.
+The JSON result lists generated files. Existing generated files are protected
+unless `--overwrite` is supplied; unrelated files are not replaced.
+
+Each selected format produces an `eve_sde_FORMAT` package with `models.py`
+and `converters.py`. Put the output directory on your application's import
+path, then use a dataset-named converter with a query:
+
+```python
+from pathlib import Path
+
+from eve_sde_msgspec import converters
+from pfmsoft.eve_sd import SdeDatabase
+
+with SdeDatabase.open(Path("./data/sde.db")) as db:
+    record = db.get_record("types", 34, converter=converters.types)
+```
+
+The equivalent Python API is
+`db.generate_models(output=Path("./generated"), formats=("msgspec",))`;
+it also accepts `datasets`, `release`, and `overwrite`. Generation uses stored
+schemas, not the contents of records. Coordinate it with retention as with
+other queries. Output includes release, build, and stored schema-hash metadata.
+Invalid Python names, naming collisions, unsupported schema constructs, and
+formatter failures stop generation before files are written. A filesystem
+failure during writing can leave some target files changed; the error identifies
+the affected paths.
+
+Converters reject unknown model properties, even if a schema allows them;
+regenerate models after schema changes or provide a different converter.
+`msgspec` validates values during conversion. TypedDict and dataclass
+converters construct nested objects and enums but do not generally validate
+scalar values. All formats distinguish omitted fields from explicit null;
+dataclasses use a `MISSING` sentinel that serializers must handle, including
+in nested objects. Number fields use `int | float`; integer formats `int32`
+and `int64` do not enforce ranges. Generated TypedDict and dataclass packages
+use only the standard library, while msgspec packages require msgspec.
+
 ### Manage release history
 
 Releases remain available locally until removed. Use IDs from `db releases`

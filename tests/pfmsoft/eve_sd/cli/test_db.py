@@ -111,6 +111,67 @@ def test_import_reports_missing_database(tmp_path: Path) -> None:
     assert not path.exists()
 
 
+def test_models_command_generates_selected_formats(
+    database_path: Path, tmp_path: Path
+) -> None:
+    """Model generation requires formats and reports generated package files."""
+    release = _write_release(tmp_path)
+    with SdeDatabase.open(database_path) as database:
+        database.import_release(release)
+    output = tmp_path / "generated"
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "models",
+            "--db",
+            str(database_path),
+            "--output",
+            str(output),
+            "--format",
+            "dataclass",
+            "--format",
+            "msgspec",
+            "--dataset",
+            "types",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["release_id"] == "r1"
+    assert data["formats"] == ["dataclass", "msgspec"]
+    assert len(data["files"]) == 6
+    assert (output / "eve_sde_dataclass" / "models.py").is_file()
+    assert (output / "eve_sde_msgspec" / "converters.py").is_file()
+
+    repeated = runner.invoke(
+        app,
+        [
+            "db",
+            "models",
+            "--db",
+            str(database_path),
+            "--output",
+            str(output),
+            "--format",
+            "dataclass",
+        ],
+    )
+    assert repeated.exit_code == 1
+    assert repeated.stdout == ""
+    assert "already exists" in repeated.stderr
+
+
+def test_models_command_requires_format(database_path: Path, tmp_path: Path) -> None:
+    """A missing format is rejected without creating output."""
+    output = tmp_path / "generated"
+    result = runner.invoke(
+        app, ["db", "models", "--db", str(database_path), "--output", str(output)]
+    )
+    assert result.exit_code != 0
+    assert not output.exists()
+
+
 def test_sync_uses_database_tenant_and_emits_only_json(
     database_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
