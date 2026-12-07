@@ -7,7 +7,7 @@ import types
 from collections.abc import Iterator
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, cast, get_args, get_type_hints
+from typing import Any, NotRequired, cast, get_args, get_type_hints
 
 import msgspec
 import pytest
@@ -33,6 +33,21 @@ SCHEMA: dict[str, object] = {
             "type": "integer",
             "enum": [0, 1],
             "x-enum-varnames": ["inactive", "active"],
+        },
+        "category": {"type": "string", "enum": ["ship", "item"]},
+        "severity": {"type": "integer", "enum": [1, 2]},
+        "quality": {"type": ["string", "null"], "enum": ["good", "bad"]},
+        "grades": {
+            "type": "object",
+            "additionalProperties": {"type": "string", "enum": ["A", "B"]},
+        },
+        "states": {
+            "type": "array",
+            "items": {
+                "type": "integer",
+                "enum": [0, 1],
+                "x-enum-varnames": ["inactive", "active"],
+            },
         },
         "note": {"type": ["string", "null"]},
         "aliases": {"type": "array", "items": {"$ref": "#/$defs/Localized"}},
@@ -60,6 +75,11 @@ def imported_database(tmp_path: Path) -> Iterator[SdeDatabase]:
                         "id": 1,
                         "name": {"en": "one"},
                         "status": 1,
+                        "category": "ship",
+                        "severity": 2,
+                        "quality": None,
+                        "grades": {"x": "A"},
+                        "states": [0, 1],
                         "note": None,
                         "aliases": [{"en": "alias"}],
                         "scores": {"23": 1, "24": 1.5},
@@ -119,7 +139,37 @@ def test_generate_packages_and_convert_records(
             assert "note" in models.GroupsRecord.__optional_keys__
             assert "note" not in models.GroupsRecord.__required_keys__
             assert record["name"]["en"] == "one"
-            assert record["status"] is models.types_Status.active
+            assert type(record["status"]) is int and record["status"] == 1
+            assert record["category"] == "ship"
+            assert record["grades"] == {"x": "A"}
+            assert type(record["severity"]) is int and record["severity"] == 2
+            assert all(type(value) is int for value in record["states"])
+            hints = get_type_hints(models.TypesRecord, include_extras=True)
+            assert hints["status"] is int
+            assert hints["category"] == NotRequired[str]
+            assert hints["severity"] == NotRequired[int]
+            assert hints["quality"] == NotRequired[str | None]
+            assert hints["grades"] == NotRequired[dict[str, str]]
+            assert hints["states"] == NotRequired[list[int]]
+            assert not hasattr(models, "types_Status")
+            assert "Literal[" not in model_source
+            model_doc: str = models.TypesRecord.__doc__
+            assert "Enum values:" in model_doc
+            assert "category:" in model_doc and "'ship'" in model_doc
+            assert "severity:" in model_doc and "2" in model_doc
+            assert "status:" in model_doc and "1: active" in model_doc
+            assert "states[]:" in model_doc and "0: inactive" in model_doc
+            assert "quality:" in model_doc and "'good'" in model_doc
+            assert "grades{}:" in model_doc and "'A'" in model_doc
+            assert (
+                converters.groups({"id": 2, "name": {"en": "group"}, "status": 99})[
+                    "status"
+                ]
+                == 99
+            )
+            raw: dict[str, object] = {"extra": {"unknown": True}}
+            assert converters.types(raw) is raw
+            assert "_SPECS" not in converter_source
             assert record["note"] is None
             assert record["aliases"][0]["en"] == "alias"
             assert record["scores"] == {"23": 1, "24": 1.5}
@@ -129,6 +179,9 @@ def test_generate_packages_and_convert_records(
         else:
             assert record.name.en == "one"
             assert record.status is models.types_Status.active
+            assert record.states[0] is models.types_States_Item.inactive
+            assert record.category == "ship"
+            assert record.quality is None
             assert record.note is None
             assert record.aliases[0].en == "alias"
             assert record.scores == {"23": 1, "24": 1.5}
@@ -144,8 +197,12 @@ def test_generate_packages_and_convert_records(
                 )
             else:
                 assert group.note is not None
-        with pytest.raises((TypeError, ValueError)):
-            converters.types({"id": 1, "name": {"en": "x", "extra": 1}, "status": 0})
+            with pytest.raises(ValueError):
+                converters.groups({"id": 2, "name": {"en": "group"}, "status": 99})
+            with pytest.raises((TypeError, ValueError)):
+                converters.types(
+                    {"id": 1, "name": {"en": "x", "extra": 1}, "status": 0}
+                )
 
 
 def test_generation_preflight_and_overwrite(
@@ -303,6 +360,7 @@ def test_common_and_dataset_models_are_separately_sorted(format_name: str) -> No
     )
     common = source.split("# Common models\n", 1)[1]
     common, remaining = common.split("# Dataset models\n", 1)
+    remaining = remaining.split("# Dataset key aliases\n", 1)[0]
     remaining = remaining.split("# Enums and literal aliases\n", 1)[0]
     common_names = [
         node.name for node in ast.parse(common).body if isinstance(node, ast.ClassDef)
@@ -337,17 +395,34 @@ def test_generated_class_fields_cannot_shadow_runtime_names(
         render_models(parsed, format_name, release_id="release", build_number=1)
 
 
-def test_literal_unicode_is_preserved_in_generated_source() -> None:
+def test_literal_unicode_is_preserved_in_generated_source(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """String literals preserve non-BMP Unicode after generated source imports."""
     schema = deepcopy(SCHEMA)
     properties = schema["properties"]
     assert isinstance(properties, dict)
-    properties["note"] = {"type": "string", "enum": ["café", "🚀"]}
+    values = ["café", "🚀", '"""', "back\\slash"]
+    properties["note"] = {"type": "string", "enum": values}
     parsed = SchemaParser({"types": schema}).parse()
-    source = render_models(parsed, "typeddict", release_id="release", build_number=1)
-    namespace: dict[str, object] = {}
-    exec(compile(source, "models.py", "exec"), namespace)
-    assert get_args(namespace["types_Note"]) == ("café", "🚀")
+    source = render_models(parsed, "msgspec", release_id="release", build_number=1)
+    module = types.ModuleType("literal_unicode")
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    exec(compile(source, module.__name__, "exec", dont_inherit=True), module.__dict__)
+    assert get_args(module.types_Note) == tuple(values)
+    typed_source = render_models(
+        parsed, "typeddict", release_id="release", build_number=1
+    )
+    typed_tree = ast.parse(typed_source)
+    record = next(
+        node
+        for node in typed_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "TypesRecord"
+    )
+    docstring = ast.get_docstring(record)
+    assert docstring is not None
+    for value in values:
+        assert repr(value) in docstring
 
 
 def test_release_id_is_safe_in_generated_docstring() -> None:

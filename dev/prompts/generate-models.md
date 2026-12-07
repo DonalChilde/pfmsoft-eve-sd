@@ -41,7 +41,7 @@ Expose three formats from the start:
 
 | Format | Python result | Runtime validation |
 | --- | --- | --- |
-| `typeddict` | `typing.TypedDict` classes and converters | Converters construct nested values and enum members; they do not generally validate scalar types |
+| `typeddict` | `typing.TypedDict` classes and converters | Converters cast the original dictionary without copying or runtime validation |
 | `dataclass` | frozen `slots=True` dataclasses and converters | Converters construct nested values and enum members; they do not generally validate scalar types |
 | `msgspec` | frozen `msgspec.Struct` classes | Yes, when decoded or converted with msgspec |
 
@@ -130,8 +130,10 @@ and document them without enforcing a range. Likewise, do not normalize a
 `double` value to `float` merely because of its format annotation.
 
 Four integer enums have `x-enum-varnames`, a list of labels corresponding to
-the enum values. Generate named integer enums for these labeled values; use
-`Literal` for supported enum declarations without labels.
+the enum values. Generate named integer enums for these labeled values in
+dataclass and msgspec output; use `Literal` for their unlabeled enums.
+TypedDict output uses `int` or `str` for all enum declarations and lists their
+values and any labels in the containing model's docstring.
 For release `20261201T110701Z`, a root-level check of all 3,499
 `dogmaEffects` records found no unknown properties, missing required
 properties, or root enum values outside their declarations. This did not check
@@ -189,7 +191,7 @@ eve-sd db models
   [--release RELEASE_ID]
   [--dataset DATASET]
   --format typeddict|dataclass|msgspec [...]
-  --output DIRECTORY
+  --to DIRECTORY
   [--overwrite]
   [--indent INDENT]
 ```
@@ -230,7 +232,7 @@ eve-sd db models
 For example:
 
 ```bash
-eve-sd db models --db ./data/sde.db --output ./generated \
+eve-sd db models --db ./data/sde.db --to ./generated \
   --format typeddict --format dataclass --format msgspec
 ```
 
@@ -407,9 +409,10 @@ and null independently.
 
 ### Named enums
 
-When an integer enum supplies `x-enum-varnames`, generate a standard-library
-`IntEnum` with the declared names and corresponding values, and type the model
-field as that enum. Preserve the upstream names; reject invalid or duplicate
+For dataclass and msgspec output, when an integer enum supplies
+`x-enum-varnames`, generate a standard-library `IntEnum` with the declared
+names and corresponding values, and type the model field as that enum.
+Preserve the upstream names; reject invalid or duplicate
 names, collisions, and mismatched name/value counts with a clear error rather
 than silently renaming or dropping entries. An enum without names uses
 `Literal` values instead.
@@ -420,42 +423,25 @@ Name each enum using the dataset prefix and schema path, for example
 validation and collision errors as for other generated model names.
 
 The generated dataclass converter constructs enum members from record values.
-msgspec conversion also returns enum members and rejects unknown values. A
-`TypedDict` declaration does not itself convert the integer stored in the
-database: consumers must use the generated converter before treating those
-fields as enum instances.
+msgspec conversion also returns enum members and rejects unknown values.
+TypedDict output uses the underlying `int` or `str` instead, and documents the
+possible values and labels in the model's docstring. Array element and mapping
+value enums use `[]` and `{}` after the field name in that documentation.
 
 ### TypedDict converters
 
-Generate a converter in `converters.py` for each dataset's root `TypedDict`. It
-accepts a decoded record dictionary and constructs a new typed dictionary,
-including nested dictionaries, lists, mappings, and labeled enum members. Its
-return annotation is the dataset's root `TypedDict`, so it can be passed
-directly to the database query methods.
-
-- Use only standard-library imports in generated TypedDict modules.
-- Keep absent optional keys absent; preserve explicit `None` values.
-- Reject unknown properties at root and nested typed objects with a clear
-  location, while accepting entries in supported mapping schemas. Reject
-  missing required keys rather than returning an incomplete typed shape.
-- Construct labeled enum members; unknown enum values raise `ValueError`.
-  Otherwise do not perform general scalar or JSON Schema validation. A value
-  that cannot be traversed to construct a nested shape may still fail.
-- Where a type checker needs help for unvalidated scalar values, narrowly
-  scoped `typing.cast` may express the schema assumption; it does not validate
-  the value. Do not cast an entire raw record to the generated `TypedDict`.
-- Document that converter failures propagate through database queries and
-  that adding upstream properties requires regenerating the model or choosing
-  a different caller-provided converter.
-
-The project's installed `msgspec.convert` can convert a `TypedDict` and its
-enum values, but silently drops unknown root and nested keys. The generated
-converter must not rely on that behavior for unknown-field handling.
+Generate a converter in `converters.py` for each dataset's root `TypedDict`.
+It returns `cast(models.Record, record)` with the appropriate record type.
+This keeps the original dictionary and nested objects unchanged, including
+unknown and missing keys, explicit nulls, and enum values. The cast does not
+validate anything and the record may not satisfy the type annotation. The
+converter uses only standard-library imports and can be passed to database
+query methods.
 
 With `from __future__ import annotations`, a prototype `TypedDict` exposed an
 optional `NotRequired` key in its runtime `__required_keys__`. Generated models
-instead use Python 3.15's deferred annotations. Converters use schema-declared
-requiredness, and tests check the generated TypedDict's runtime key metadata.
+instead use Python 3.15's deferred annotations; tests check the generated
+TypedDict's runtime key metadata.
 
 ## JSON Schema support
 
@@ -500,9 +486,8 @@ Special mappings:
   Establish explicit support or a reported limitation for schemas mixing
   declared properties and typed additional properties.
 
-TypedDict and dataclass converters, and msgspec structs, reject unknown model
-properties. Eve-sd's existing raw record dictionaries remain the canonical
-full-fidelity representation.
+Dataclass converters and msgspec structs reject unknown model properties.
+TypedDict converters preserve the raw record without validation.
 
 ## Typed database access
 
@@ -532,11 +517,10 @@ For dataclass output, pass the generated dataset converter directly. Its job is
 construction, not full validation; it rejects unknown model fields and retains
 the missing sentinel as described above.
 
-For TypedDict output, pass the generated dataset converter directly to construct
-the declared dictionary shape and enum members. Like the dataclass converter,
-it is not a general validator. If source scalar values do not match their
-schema, the returned value may not satisfy its static annotation; database
-import does not perform full schema validation.
+For TypedDict output, the generated converter casts and returns the original
+record without validation. If the record does not match the schema, the returned
+value may not satisfy its static annotation; database import does not perform
+full schema validation.
 
 ## Stability and compatibility
 
@@ -564,8 +548,8 @@ Use red/green tests for:
 - required and optional fields, independently of nullability, including
   missing versus explicit null in each applicable format;
 - enum and union types;
-- labeled integer enums, including generated names, matching values, invalid
-  labels, and conversion of known and unknown values in each applicable format;
+- labeled integer enums, including generated names and conversion of known and
+  unknown values for dataclass and msgspec output, and scalar values in TypedDict;
 - preservation of integer and floating-point values for `number`, including
   fields annotated with the `double` format;
 - errors for root and submodel naming collisions, invalid identifiers and
@@ -599,9 +583,8 @@ Use red/green tests for:
 - conversion of a real record through each applicable generated format;
 - dataclass conversion of nested objects, arrays and mappings, missing fields,
   explicit nulls, unknown fields, and conversion through database queries;
-- TypedDict conversion of nested objects, arrays and mappings, absent and
-  required keys, explicit nulls, enum values, unknown keys, and conversion
-  through database queries with the inferred return type;
+- TypedDict casts preserve record identity and nested values, including missing
+  and unknown keys, and work through database queries with inferred return types;
 - static type-checking of actual generated converter return types and their
   use with database query methods for all three formats;
 - TypedDict optional keys with Python 3.15 deferred annotations, without
@@ -648,8 +631,8 @@ dependencies, and use small fixtures before any full-SDE performance work.
 - [ ] Generated dataclass converters construct nested records and enum members,
   preserve missing fields, and reject unknown properties without promising
   general type validation.
-- [ ] Generated TypedDict converters construct nested dictionaries and enum
-  members, preserve missing keys, and reject unknown or missing required keys.
+- [ ] Generated TypedDict converters cast and preserve the original dictionary
+  without validation.
 - [ ] Generated msgspec structs reject unknown root and nested properties.
 - [ ] JSON object keys remain strings, including numeric-looking keys.
 - [ ] `$ref`, union, enum, array, and unknown-property behavior is explicit.

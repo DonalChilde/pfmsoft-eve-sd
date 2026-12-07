@@ -166,9 +166,7 @@ def models(
     db: DatabaseOption,
     output: Annotated[
         Path,
-        typer.Option(
-            "--output", help="Directory for generated packages.", file_okay=False
-        ),
+        typer.Option("--to", help="Directory for generated packages.", file_okay=False),
     ],
     formats: Annotated[
         list[str],

@@ -107,7 +107,7 @@ returns ordered `[key, record]` pairs; its default page size is 100.
 Generate model packages from the schemas stored for a release:
 
 ```bash
-eve-sd db models --db ./data/sde.db --output ./generated \
+eve-sd db models --db ./data/sde.db --to ./generated \
   --format typeddict --format dataclass --format msgspec
 ```
 
@@ -142,11 +142,14 @@ formatter failures stop generation before files are written. A filesystem
 failure during writing can leave some target files changed; the error identifies
 the affected paths.
 
-Converters reject unknown model properties, even if a schema allows them;
-regenerate models after schema changes or provide a different converter.
-`msgspec` validates values during conversion. TypedDict and dataclass
-converters construct nested objects and enums but do not generally validate
-scalar values. All formats distinguish omitted fields from explicit null;
+Dataclass and msgspec converters reject unknown model properties, even if a
+schema allows them. Regenerate models after schema changes or provide a
+different converter. `msgspec` validates values during conversion. TypedDict
+converters only cast the original dictionary for static typing: they neither
+copy nor validate it, and preserve unknown or missing fields and enum values.
+TypedDict model docstrings list enum values and any labels. Dataclass converters
+construct named integer enum members but do not generally validate other scalar
+values. All formats distinguish omitted fields from explicit null;
 dataclasses use a Python 3.15 `sentinel("MISSING")` that serializers must
 handle, including in nested objects. Number fields use `int | float`; integer
 formats `int32` and `int64` do not enforce ranges. Generated TypedDict and

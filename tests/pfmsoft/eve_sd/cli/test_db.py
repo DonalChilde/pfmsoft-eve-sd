@@ -126,7 +126,7 @@ def test_models_command_generates_selected_formats(
             "models",
             "--db",
             str(database_path),
-            "--output",
+            "--to",
             str(output),
             "--format",
             "dataclass",
@@ -151,7 +151,7 @@ def test_models_command_generates_selected_formats(
             "models",
             "--db",
             str(database_path),
-            "--output",
+            "--to",
             str(output),
             "--format",
             "dataclass",
@@ -166,9 +166,10 @@ def test_models_command_requires_format(database_path: Path, tmp_path: Path) -> 
     """A missing format is rejected without creating output."""
     output = tmp_path / "generated"
     result = runner.invoke(
-        app, ["db", "models", "--db", str(database_path), "--output", str(output)]
+        app, ["db", "models", "--db", str(database_path), "--to", str(output)]
     )
     assert result.exit_code != 0
+    assert "--format" in result.output
     assert not output.exists()
 
 

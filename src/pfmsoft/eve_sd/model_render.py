@@ -5,23 +5,24 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 
-from pfmsoft.eve_sd.model_schema import ModelField, ModelSchema, ModelType
+from pfmsoft.eve_sd.model_schema import ModelEnum, ModelField, ModelSchema, ModelType
 
 
 def _literal(value: object) -> str:
     return ascii(value)
 
 
+def _docstring_text(value: str) -> str:
+    return value.encode("unicode_escape").decode("ascii").replace('"', r"\"")
+
+
 def _module_docstring(
     description: str, *, format_name: str, release_id: str, build_number: int
 ) -> list[str]:
-    escaped_release = (
-        release_id.encode("unicode_escape").decode("ascii").replace('"', r"\"")
-    )
     return [
         f'"""{description}',
         "",
-        f"Release: {escaped_release}",
+        f"Release: {_docstring_text(release_id)}",
         f"Build: {build_number}",
         f"Format: {format_name}",
         '"""',
@@ -35,7 +36,7 @@ def _types(model_type: ModelType) -> Iterator[ModelType]:
         yield from _types(child)
 
 
-def _annotation(value: ModelType) -> str:
+def _annotation(value: ModelType, format_name: str) -> str:
     match value.kind:
         case "string":
             return "str"
@@ -47,20 +48,24 @@ def _annotation(value: ModelType) -> str:
             return "bool"
         case "null":
             return "None"
+        case "enum" if format_name == "typeddict":
+            return "int"
+        case "literal" if format_name == "typeddict":
+            return "str" if isinstance(value.values[0], str) else "int"
         case "model" | "enum" | "literal":
             return value.name
         case "nullable":
-            return f"{_annotation(value.args[0])} | None"
+            return f"{_annotation(value.args[0], format_name)} | None"
         case "array":
-            return f"list[{_annotation(value.args[0])}]"
+            return f"list[{_annotation(value.args[0], format_name)}]"
         case "mapping":
-            return f"dict[str, {_annotation(value.args[0])}]"
+            return f"dict[str, {_annotation(value.args[0], format_name)}]"
         case _:
             raise ValueError(f"Unknown model type {value.kind!r}.")
 
 
 def _field(field: ModelField, format_name: str) -> list[str]:
-    annotation = _annotation(field.type)
+    annotation = _annotation(field.type, format_name)
     if format_name == "typeddict":
         if not field.required:
             annotation = f"NotRequired[{annotation}]"
@@ -74,6 +79,28 @@ def _field(field: ModelField, format_name: str) -> list[str]:
         annotation += " | msgspec.UnsetType"
         default = " = msgspec.UNSET"
     return [f"    {field.name}: {annotation}{default}"]
+
+
+def _field_enum_documentation(
+    field: ModelField, enums: dict[str, ModelEnum]
+) -> list[str]:
+    path = field.name
+    value = field.type
+    while value.kind in ("nullable", "array", "mapping"):
+        if value.kind == "array":
+            path += "[]"
+        elif value.kind == "mapping":
+            path += "{}"
+        value = value.args[0]
+    if value.kind == "enum":
+        entries = [f"{number}: {name}" for name, number in enums[value.name].members]
+    elif value.kind == "literal":
+        entries = [repr(item) for item in value.values]
+    else:
+        return []
+    return [f"        {_docstring_text(path)}:"] + [
+        f"            {_docstring_text(entry)}" for entry in entries
+    ]
 
 
 def render_models(
@@ -117,10 +144,7 @@ def render_models(
         build_number=build_number,
     )
     if format_name == "typeddict":
-        lines += [
-            "from enum import IntEnum",
-            "from typing import Literal, NotRequired, TypedDict",
-        ]
+        lines += ["from typing import NotRequired, TypedDict"]
     elif format_name == "dataclass":
         lines += [
             "from dataclasses import dataclass",
@@ -152,6 +176,7 @@ def render_models(
     models = sorted(
         schema.models, key=lambda model: (model.name.casefold(), model.name)
     )
+    enums = {enum.name: enum for enum in schema.enums}
     for shared, heading in ((True, "Common models"), (False, "Dataset models")):
         lines += ["", f"# {heading}", ""]
         for model in models:
@@ -171,27 +196,42 @@ def render_models(
                     "    msgspec.Struct, frozen=True, kw_only=True, forbid_unknown_fields=True",
                     "):",
                 ]
-            lines += ['    """Generated schema object."""', ""]
+            enum_documentation = (
+                [
+                    line
+                    for field in model.fields
+                    for line in _field_enum_documentation(field, enums)
+                ]
+                if format_name == "typeddict"
+                else []
+            )
+            if enum_documentation:
+                lines += ['    """Generated schema object.', "", "    Enum values:"]
+                lines += enum_documentation
+                lines += ['    """', ""]
+            else:
+                lines += ['    """Generated schema object."""', ""]
             for field in model.fields:
                 lines.extend(_field(field, format_name))
             if not model.fields:
                 lines += ["    pass"]
             lines += [""]
 
-    lines += ["", "# Enums and literal aliases", ""]
-    for enum in schema.enums:
-        lines += [
-            "",
-            f"class {enum.name}(IntEnum):",
-            '    """Named upstream enum values."""',
-            "",
-        ]
-        lines += [f"    {name} = {value}" for name, value in enum.members]
-        lines += [""]
-    for name, node in sorted(literals.items()):
-        lines += ["", f"{name} = Literal["]
-        lines += [f"    {_literal(value)}," for value in node.values]
-        lines += ["]", ""]
+    if format_name != "typeddict":
+        lines += ["", "# Enums and literal aliases", ""]
+        for enum in schema.enums:
+            lines += [
+                "",
+                f"class {enum.name}(IntEnum):",
+                '    """Named upstream enum values."""',
+                "",
+            ]
+            lines += [f"    {name} = {value}" for name, value in enum.members]
+            lines += [""]
+        for name, node in sorted(literals.items()):
+            lines += ["", f"{name} = Literal["]
+            lines += [f"    {_literal(value)}," for value in node.values]
+            lines += ["]", ""]
 
     if schema.roots:
         lines += ["", "# Dataset key aliases", ""]
@@ -233,12 +273,18 @@ def _convert(value: object, spec: list[object], path: str) -> object:
             child = cast(list[object], entry[2])
             result[field_name] = _convert(value[field_name], child, f"{path}.{field_name}")
         return _build(name, result)
+"""
+
+_CONVERTER_ENUM_HELPER = """
     if kind == "enum":
         name = cast(str, spec[1])
         try:
             return getattr(models, name)(value)
         except (TypeError, ValueError) as error:
             raise ValueError(f"{path}: invalid enum value {value!r}") from error
+"""
+
+_CONVERTER_COLLECTION_HELPERS = """
     if kind == "array":
         if not isinstance(value, list):
             raise ValueError(f"{path}: expected an array")
@@ -269,6 +315,8 @@ def render_converters(
     )
     if format_name == "msgspec":
         lines += ["import msgspec", "", "from . import models", ""]
+    elif format_name == "typeddict":
+        lines += ["from typing import cast", "", "from . import models", ""]
     else:
         specs: dict[str, list[list[object]]] = {
             model.name: [
@@ -294,17 +342,18 @@ def render_converters(
         ]
         lines += [")", "", ""]
         lines += ["def _build(name: str, values: dict[str, object]) -> object:"]
-        if format_name == "dataclass":
-            lines += ["    return getattr(models, name)(**values)"]
-        else:
-            lines += ["    return values"]
-        lines += ["", _CONVERTER_HELPERS.strip("\n"), ""]
+        lines += ["    return getattr(models, name)(**values)"]
+        lines += ["", _CONVERTER_HELPERS.strip("\n")]
+        lines += [_CONVERTER_ENUM_HELPER.strip("\n")]
+        lines += [_CONVERTER_COLLECTION_HELPERS.strip("\n"), ""]
 
     for dataset, root in schema.roots.items():
         lines += ["", f"def {dataset}(record: dict[str, object]) -> models.{root}:"]
         lines += [f'    """Convert a {dataset} record."""']
         if format_name == "msgspec":
             lines += [f"    return msgspec.convert(record, type=models.{root})"]
+        elif format_name == "typeddict":
+            lines += [f"    return cast(models.{root}, record)"]
         else:
             lines += [
                 f'    return cast(models.{root}, _convert(record, ["model", "{root}"], "$"))'
