@@ -1,22 +1,11 @@
-# AGENTS.md - pfmsoft-eve-sd
+# AGENTS.md
 
-## Project Overview
+## Project Context
 
-A CLI and API for downloading and using the EVE Online SDE.
-
-## Current State and Goals
-
-### State
-
-A brief description of the current state of the project
-
-### Goals For The Current Session
-
-The goals of the current coding session.
-
-### Key Dependencies
-
-A list of important dependencies, with versions
+Read [PROJECT-OVERVIEW.md](PROJECT-OVERVIEW.md) for the project's purpose,
+architecture, key files, dependencies, and project-specific commands. Check
+[pyproject.toml](pyproject.toml) for the authoritative Python version,
+dependencies, tool configuration, and entry points.
 
 ## Commands
 
@@ -25,18 +14,34 @@ A list of important dependencies, with versions
 - Lint: `uv run ruff check`
 - Format check .py files: `uv run ruff format --check`
 - Format .py files: `uv run ruff format`
-- run app cli: `uv run _ENTRY_POINT_`
+- Run an application CLI, if present: `uv run <entry-point>`
+
+Check the project overview or `pyproject.toml` for the actual entry point.
+Ask before installing or removing packages, including when a `uv` command
+would sync dependencies.
 
 ## Environment
 
-see [pyproject,toml](pyproject.toml)
-
-This project uses `uv`, and has a `.venv` at the project root.
+Use `uv` and the project-root `.venv`. Follow the Python version constraints
+and tool settings in [pyproject.toml](pyproject.toml).
 
 ## Project Structure
 
-- `src/` - application source code
-- `tests/` - test files. Mirror src/ structure.
+- `src/` - application or library source code.
+- `tests/` - maintained tests; mirror the `src/` structure.
+- `docs/` - maintained project documentation.
+- `dev/docs/` - development and project setup documentation.
+- `dev/prompts/` - development prompts and historical planning context; see
+  [its readme](dev/prompts/readme.md) before using a prompt.
+- `dev/proof-scripts/` - experimental proof scripts and their supporting files;
+  see [its readme](dev/proof-scripts/readme.md). These are not authoritative
+  application documentation or maintained regression tests.
+- `dev/pytest-logs/` - local pytest logs.
+- `dev/scripts/` - development scripts.
+- `dev/app-dir/`, `dev/tmp/`, and `dev/secrets/` - ignored local development
+  files, temporary files, and secrets, respectively. Do not commit secrets.
+
+See the project overview for project-specific paths and architecture.
 
 ## Code Style
 
@@ -116,11 +121,9 @@ class ExampleClass:
 - Type hints should always be used in python code.
 - Python Functions with multiple args should prefer required key word arguments using `*,`
 - Prefer match case over complicated if then statements.
-- Prefer python language features from the project python version
+- Prefer modern python language features from the project python version
 - Prefer multiple short functions over one long one, except where this makes the code harder to understand.
-- Do not shim during refactors unless asked. If you think they are necessary, ask first.
-
-## Non Obvious Patterns
+- Data structures should prefer documented, typed, slotted, kw_only dataclasses over typeddicts over raw loosely typed dicts.
 
 ## Testing Rules
 
@@ -128,7 +131,7 @@ class ExampleClass:
 - Keep tests current through refactors.
 - Mock all external dependencies.
 
-## Boundries
+## Boundaries
 
 ### Allowed without asking
 
@@ -142,8 +145,4 @@ class ExampleClass:
 
 - install or remove packages
 - delete files
-
-### Never Do This!
-
-
-## Key Files
+- push to git or open PRs

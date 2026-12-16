@@ -12,7 +12,7 @@ argument-hint: "describe the function, class, or module to test"
 - **Test root**: `tests/`
 - **Mirror layout**: test files mirror `src/eve_sd/` — e.g., `src/eve_sd/helpers/json_io.py` → `tests/eve_sd/helpers/test_json_io.py`
 - **Naming**: test files are `test_<module>.py`; test functions are `test_<description>()`
-- **Python**: 3.14 syntax, full type hints, Google-style docstrings
+- **Python**: 3.15 syntax, full type hints, Google-style docstrings
 - **Style**: formatted/linted with `ruff` (88-char line limit, PEP 8)
 - **TDD**: red/green cycle — write the failing test first, then implement
 
