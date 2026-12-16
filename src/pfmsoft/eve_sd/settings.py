@@ -58,6 +58,8 @@ class EveSDSettings:
 
     application_directory: Path
     """The directory where the application stores its data and logs."""
+    sde_database_file: Path
+    """The path to the SDE database file."""
     logging_directory: Path
     """The directory where the application stores its log files."""
     sde_latest_release_manifest_url: str = LATEST_RELEASE_URL
@@ -122,6 +124,7 @@ def _initialize_settings(application_directory: Path) -> EveSDSettings:
     """
     settings = EveSDSettings(
         application_directory=application_directory,
+        sde_database_file=application_directory / "sde_db.sqlite",
         logging_directory=application_directory / "logs",
         sde_service_root_url=SERVICE_ROOT_URL,
         sde_release_url=RELEASE_URL,
