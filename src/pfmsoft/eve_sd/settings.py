@@ -15,8 +15,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from typer import get_app_dir
 
 from pfmsoft.eve_sd import __app_name__, __url__, __version__
+from pfmsoft.eve_sd.snippets.user_agent import HostIdentity, build_user_agent
 
-USER_AGENT = f"{__app_name__}/{__version__} ({__url__})"
+EVE_SD_HOST_IDENTITY: HostIdentity = {
+    "product_name": __app_name__,
+    "version": __version__,
+    "contact": __url__,
+}
+"""Identity used to identify eve-sd in outbound HTTP requests."""
+
+USER_AGENT = build_user_agent([EVE_SD_HOST_IDENTITY])
 """HTTP user-agent identifying the application and its project URL."""
 APP_DOMAIN = f"{__app_name__}"
 """Application name used as the user configuration domain."""
