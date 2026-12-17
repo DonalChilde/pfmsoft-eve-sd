@@ -1,3 +1,4 @@
+# The command run by default
 default:
     @just --list
 
@@ -31,3 +32,22 @@ git-cleanup force="":
     else \
         echo "No stale local branches found."; \
     fi
+
+# Run tests with pytest
+test:
+    @echo "Running tests..."
+    pytest tests/
+
+# Run tests with coverage
+coverage:
+    @echo "Running tests with coverage..."
+    pytest --cov=src/ --cov-report=term-missing tests/
+
+# Run ruff check
+ruff:
+    @echo "Running ruff check..."
+    ruff check src/ tests/
+
+# Run before PR
+ci: coverage ruff
+    

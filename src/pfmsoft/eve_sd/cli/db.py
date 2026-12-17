@@ -23,9 +23,10 @@ from pfmsoft.eve_sd.cli.output import (
     show_download_progress,
     write_json,
 )
+from pfmsoft.eve_sd.cli.settings import resolve_tenant
 from pfmsoft.eve_sd.cli.storage import SourceOption, release_source
 from pfmsoft.eve_sd.errors import InvalidRecordKeyError
-from pfmsoft.eve_sd.settings import DEFAULT_TENANT, SETTINGS_KEY, EveSDSettings
+from pfmsoft.eve_sd.settings import SETTINGS_KEY, EveSDSettings
 
 app = typer.Typer(no_args_is_help=True, help="Manage a local SDE database.")
 
@@ -52,8 +53,8 @@ def init(
     ctx: typer.Context,
     db: DatabaseOption = None,
     tenant: Annotated[
-        str, typer.Option("--tenant", help="Tenant the database will contain.")
-    ] = DEFAULT_TENANT,
+        str | None, typer.Option("--tenant", help="Tenant the database will contain.")
+    ] = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
     """Create an empty tenant database and refuse to replace an existing file.
@@ -63,7 +64,8 @@ def init(
     """
     with report_errors():
         database_path = _resolve_database_path(ctx, db)
-        with SdeDatabase.init(database_path, tenant=tenant) as database:
+        selected_tenant = resolve_tenant(ctx, tenant)
+        with SdeDatabase.init(database_path, tenant=selected_tenant) as database:
             write_json(
                 {"database": str(database.path), "tenant": database.tenant},
                 indent=indent,
@@ -75,8 +77,8 @@ def create(
     ctx: typer.Context,
     db: DatabaseOption = None,
     tenant: Annotated[
-        str, typer.Option("--tenant", help="Tenant the database will contain.")
-    ] = DEFAULT_TENANT,
+        str | None, typer.Option("--tenant", help="Tenant the database will contain.")
+    ] = None,
     download: Annotated[
         bool, typer.Option("--download", help="Download the latest release.")
     ] = False,
@@ -88,11 +90,12 @@ def create(
         if download == (source is not None):
             raise ValueError("Choose exactly one source: --download or --from PATH.")
         database_path = _resolve_database_path(ctx, db)
+        selected_tenant = resolve_tenant(ctx, tenant)
         with (
-            release_source(tenant, directory=source) as selected,
+            release_source(selected_tenant, directory=source) as selected,
             SdeDatabase.create(
                 database_path,
-                tenant=tenant,
+                tenant=selected_tenant,
                 source=selected,
                 progress=show_download_progress,
             ) as database,

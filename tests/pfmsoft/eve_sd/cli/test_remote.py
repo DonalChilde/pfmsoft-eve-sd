@@ -23,9 +23,16 @@ def isolate_cli_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         sde_database_file=tmp_path / "sde_db.sqlite",
         logging_directory=tmp_path / "logs",
     )
-    monkeypatch.setattr("pfmsoft.eve_sd.cli.main_typer.get_settings", lambda: settings)
     monkeypatch.setattr(
-        "pfmsoft.eve_sd.cli.main_typer.setup_logging", lambda *, log_dir: None
+        "pfmsoft.eve_sd.cli.main_typer.get_settings",
+        lambda *, application_directory=None: settings,
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.main_typer.initialize_settings", lambda value: value
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.main_typer.setup_logging",
+        lambda *, log_dir, log_level: None,
     )
 
 
@@ -174,3 +181,35 @@ def test_download_reports_existing_destination_even_when_quiet(
     client.download_release.assert_called_once_with(
         tmp_path, release="latest", progress=None
     )
+
+
+def test_remote_and_download_use_configured_default_tenant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Omitted tenant options use the standalone host settings."""
+    settings = EveSDSettings(
+        application_directory=tmp_path,
+        sde_database_file=tmp_path / "sde_db.sqlite",
+        logging_directory=tmp_path / "logs",
+        default_tenant="configured",
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.main_typer.get_settings",
+        lambda *, application_directory=None: settings,
+    )
+    client = MagicMock(spec=SdeClient)
+    client.__enter__.return_value = client
+    client.list_releases.return_value = []
+    client.download_release.return_value = tmp_path / "release"
+    factory = MagicMock(return_value=client)
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.remote.SdeClient", factory)
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.download.SdeClient", factory)
+
+    releases = runner.invoke(app, ["remote", "releases"])
+    download = runner.invoke(app, ["download", "--to", str(tmp_path), "--quiet"])
+
+    assert releases.exit_code == download.exit_code == 0
+    assert factory.call_args_list == [
+        ((), {"tenant": "configured"}),
+        ((), {"tenant": "configured"}),
+    ]

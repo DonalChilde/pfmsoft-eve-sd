@@ -44,9 +44,16 @@ def isolate_cli_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         sde_database_file=tmp_path / "application" / "sde_db.sqlite",
         logging_directory=tmp_path / "application" / "logs",
     )
-    monkeypatch.setattr("pfmsoft.eve_sd.cli.main_typer.get_settings", lambda: settings)
     monkeypatch.setattr(
-        "pfmsoft.eve_sd.cli.main_typer.setup_logging", lambda *, log_dir: None
+        "pfmsoft.eve_sd.cli.main_typer.get_settings",
+        lambda *, application_directory=None: settings,
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.main_typer.initialize_settings", lambda value: value
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.main_typer.setup_logging",
+        lambda *, log_dir, log_level: None,
     )
 
 
@@ -109,6 +116,40 @@ def test_create_uses_managed_database_by_default(tmp_path: Path) -> None:
         "release_id": "r1",
     }
     assert managed_path.is_file()
+
+
+def test_init_and_create_use_configured_default_tenant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Database creation uses host settings when --tenant is omitted."""
+    settings = EveSDSettings(
+        application_directory=tmp_path / "application",
+        sde_database_file=tmp_path / "application" / "sde_db.sqlite",
+        logging_directory=tmp_path / "application" / "logs",
+        default_tenant="configured",
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.main_typer.get_settings",
+        lambda *, application_directory=None: settings,
+    )
+    release = _write_release(tmp_path / "configured-release")
+
+    initialized = runner.invoke(app, ["db", "init", "--db", str(tmp_path / "empty.db")])
+    created = runner.invoke(
+        app,
+        [
+            "db",
+            "create",
+            "--db",
+            str(tmp_path / "seeded.db"),
+            "--from",
+            str(release),
+        ],
+    )
+
+    assert initialized.exit_code == created.exit_code == 0
+    assert json.loads(initialized.stdout)["tenant"] == "configured"
+    assert json.loads(created.stdout)["tenant"] == "configured"
 
 
 def test_explicit_database_overrides_managed_path(tmp_path: Path) -> None:

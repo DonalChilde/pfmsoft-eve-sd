@@ -182,9 +182,11 @@ using `EveSDSettings` and `get_settings()`.
 
 Add `default_tenant` and `log_level` to `EveSDSettings`, populated by the
 resolved configuration. Represent `log_level` with a constrained typed alias
-or Literal rather than an arbitrary string. Keep `DEFAULT_TENANT` as the
-backward-compatible fallback for direct Python use and as the TOML default.
-Keep service root URLs and release URLs outside this configuration migration.
+or Literal rather than an arbitrary string. Give both fields dataclass defaults
+so existing embedding code that directly constructs `EveSDSettings` remains
+compatible. Keep `DEFAULT_TENANT` as the backward-compatible fallback for
+direct Python use and as the TOML default. Keep service root URLs and release
+URLs outside this configuration migration.
 
 Pass `settings.log_level` to `setup_logging`. Change `setup_logging` to accept
 the validated level and use it for the root logger only, as in the family
@@ -242,15 +244,16 @@ a tenant.
 3. **Implement source loading.** Replace the Pydantic model with python-dotenv
    loading, `toml_config.load_config`, a family-style `ApplicationConfig`
    msgspec struct, and separate `get_settings`/`initialize_settings` phases.
-   Add a
-   `reset_settings_config` helper that resolves the application directory
+   Add a Python-only `reset_settings_config` helper that resolves the
+   application directory
    without loading the current TOML, then calls `toml_config.reset_config`
    with the packaged default text and returns the backup path. This gives
    callers a recovery path for malformed configuration without automatically
-   resetting it during normal startup. Wrap `msgspec.ValidationError`, TOML
-   decode errors, and relevant filesystem errors in a clear settings-level
-   error or `ValueError` without masking the source or bypassing the
-   snippet's lifecycle guarantees.
+   resetting it during normal startup. Reset creates a missing application
+   directory, validates the packaged template first, and does not initialize
+   logging. Wrap `msgspec.ValidationError`, TOML decode errors, and relevant
+   filesystem errors in a clear settings-level error or `ValueError` without
+   masking the source or bypassing the snippet's lifecycle guarantees.
 4. **Implement initialization and standalone path selection.** Add the
    `--application-directory` root option in `main_typer.py` and pass it to
    `get_settings`, then pass the resolved settings to `initialize_settings`

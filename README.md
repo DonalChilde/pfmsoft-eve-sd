@@ -431,12 +431,33 @@ accept `--indent`: the default is 2 spaces, `--indent 0` produces a single
 line with separator spaces, and a negative value such as `--indent -1`
 produces compact JSON. Run `eve-sd COMMAND --help` for command options.
 
-The standalone CLI creates an application directory and a `logs` subdirectory.
-Set `PFMSOFT_EVE_SD_APPLICATION_DIRECTORY` in the environment or a `.env` or
-`.env.dev` file in the current directory to change its location. The SDE
-service URL defaults to `https://sde.evetech.net/` and is not configured by
-these settings. Requests identify the application with its configured
-User-Agent.
+The standalone CLI creates an application directory, a `logs` subdirectory,
+and a commented `config.toml` file. Use
+`eve-sd --application-directory PATH COMMAND` to select the directory for one
+invocation, or set `PFMSOFT_EVE_SD_APPLICATION_DIRECTORY` in the environment
+or a `.env` or `.env.dev` file in the current directory. The explicit option
+has highest precedence, followed by the process environment, `.env.dev`,
+`.env`, and the platform default.
+
+The TOML file configures the tenant used when a command omits `--tenant` and
+the standalone root logging level:
+
+```toml
+default_tenant = "tranquility"
+log_level = "INFO"
+```
+
+`log_level` accepts `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`. File and
+console handlers retain their own thresholds, so this setting filters at the
+root logger before those thresholds are applied. Tenant and log-level values
+come only from `config.toml`; explicit `--tenant` options override the
+configured tenant. Existing databases and file stores remain bound to their
+stored tenant.
+
+`eve-sd --version` prints the version without resolving or initializing
+application settings. The SDE service URL remains the fixed default
+`https://sde.evetech.net/`; it is not configurable. Requests identify the
+application with its configured User-Agent.
 
 ## Python API
 
@@ -445,6 +466,11 @@ The client owns its HTTP connection unless one is injected. `SdeDatabase`
 owns an open SQLite connection; both support context managers. `SdeFileStore`
 holds no open connection and is not a context manager; each record iterator
 owns its file handle.
+
+`get_settings()` validates settings without creating files. Standalone callers
+that need the application directories and default `config.toml` should call
+`initialize_settings(get_settings(...))`. The standalone CLI performs both
+steps automatically before configuring logging.
 
 ### SQLite Python API
 

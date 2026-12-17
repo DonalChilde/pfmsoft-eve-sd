@@ -18,9 +18,6 @@ _Overview of the changes_
 
 ### Added
 
-- Added application-managed database support to all `eve-sd db` commands when
-  `--db` is omitted, while preserving explicit user-provided database paths.
-
 ### Changed
 
 ### Deprecated
@@ -42,11 +39,26 @@ _Overview of the changes_
 
 ### Added
 
+- Added a commented application `config.toml` with a default tenant and
+  validated standalone logging level.
+- Added standalone `--application-directory PATH` and `--version` options.
+- Added application-managed database support to all `eve-sd db` commands when
+  `--db` is omitted, while preserving explicit user-provided database paths.
+
 ### Changed
+
+- Commands now use the configured tenant when `--tenant` is omitted, while
+  explicit CLI values and existing storage tenants retain precedence.
+- `get_settings()` now inspects and validates settings without filesystem
+  mutation; standalone initialization is available through
+  `initialize_settings()`.
 
 ### Deprecated
 
 ### Removed
+
+- Removed direct Pydantic and pydantic-settings dependencies in favor of
+  python-dotenv and msgspec-based settings validation.
 
 ### Fixed
 

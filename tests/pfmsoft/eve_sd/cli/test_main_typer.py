@@ -22,8 +22,10 @@ def test_root_callback_initializes_settings_and_logging_for_subcommands(
         logging_directory=tmp_path / "logs",
     )
     load = Mock(return_value=settings)
+    initialize = Mock(return_value=settings)
     setup = Mock()
     monkeypatch.setattr("pfmsoft.eve_sd.cli.main_typer.get_settings", load)
+    monkeypatch.setattr("pfmsoft.eve_sd.cli.main_typer.initialize_settings", initialize)
     monkeypatch.setattr("pfmsoft.eve_sd.cli.main_typer.setup_logging", setup)
 
     probe = typer.Typer(callback=main_typer.default_options)
@@ -39,8 +41,69 @@ def test_root_callback_initializes_settings_and_logging_for_subcommands(
 
     assert result.exit_code == 0, result.output
     assert result.stdout.strip() == "ok"
-    load.assert_called_once_with()
-    setup.assert_called_once_with(log_dir=settings.logging_directory)
+    load.assert_called_once_with(application_directory=None)
+    initialize.assert_called_once_with(settings)
+    setup.assert_called_once_with(
+        log_dir=settings.logging_directory, log_level=settings.log_level
+    )
+
+
+@pytest.mark.parametrize("arguments", [["--version"], ["--version", "remote"]])
+def test_version_exits_without_initialization(
+    monkeypatch: pytest.MonkeyPatch, arguments: list[str]
+) -> None:
+    """Print the version before settings, filesystem, or logging work."""
+    load = Mock()
+    initialize = Mock()
+    setup = Mock()
+    monkeypatch.setattr(main_typer, "get_settings", load)
+    monkeypatch.setattr(main_typer, "initialize_settings", initialize)
+    monkeypatch.setattr(main_typer, "setup_logging", setup)
+
+    result = CliRunner().invoke(app, arguments)
+
+    assert result.exit_code == 0
+    assert result.stdout == f"{main_typer.__app_name__} {main_typer.__version__}\n"
+    assert result.stderr == ""
+    load.assert_not_called()
+    initialize.assert_not_called()
+    setup.assert_not_called()
+
+
+def test_application_directory_option_is_resolved_before_initialization(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pass the root option into settings inspection before initialization."""
+    application_directory = tmp_path / "selected"
+    settings = EveSDSettings(
+        application_directory=application_directory,
+        sde_database_file=application_directory / "sde_db.sqlite",
+        logging_directory=application_directory / "logs",
+    )
+    load = Mock(return_value=settings)
+    initialize = Mock(return_value=settings)
+    setup = Mock()
+    monkeypatch.setattr(main_typer, "get_settings", load)
+    monkeypatch.setattr(main_typer, "initialize_settings", initialize)
+    monkeypatch.setattr(main_typer, "setup_logging", setup)
+    probe = typer.Typer(callback=main_typer.default_options)
+
+    @probe.command()
+    def check() -> None:
+        typer.echo("ok")
+
+    result = CliRunner().invoke(
+        probe,
+        ["--application-directory", str(application_directory), "check"],
+    )
+
+    assert result.exit_code == 0, result.output
+    load.assert_called_once_with(application_directory=application_directory)
+    initialize.assert_called_once_with(settings)
+    setup.assert_called_once_with(
+        log_dir=settings.logging_directory,
+        log_level=settings.log_level,
+    )
 
 
 def test_initialization_failure_is_reported_on_stderr(
