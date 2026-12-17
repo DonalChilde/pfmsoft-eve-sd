@@ -3,6 +3,7 @@
 import json
 from collections.abc import Callable
 from pathlib import Path
+from typing import Self
 
 import pytest
 from typer.testing import CliRunner
@@ -38,7 +39,11 @@ SUMMARY_JSON = {
 @pytest.fixture(autouse=True)
 def isolate_cli_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Prevent CLI initialization from changing real settings or logging."""
-    settings = EveSDSettings(tmp_path, tmp_path / "logs")
+    settings = EveSDSettings(
+        application_directory=tmp_path / "application",
+        sde_database_file=tmp_path / "application" / "sde_db.sqlite",
+        logging_directory=tmp_path / "application" / "logs",
+    )
     monkeypatch.setattr("pfmsoft.eve_sd.cli.main_typer.get_settings", lambda: settings)
     monkeypatch.setattr(
         "pfmsoft.eve_sd.cli.main_typer.setup_logging", lambda *, log_dir: None
@@ -67,6 +72,73 @@ def test_init_creates_database_and_refuses_existing_path(tmp_path: Path) -> None
     assert repeated.exit_code == 1
     assert repeated.stdout == ""
     assert "Error:" in repeated.stderr
+
+
+def test_init_sync_and_query_use_managed_database_by_default(tmp_path: Path) -> None:
+    """Database commands use the settings path when --db is omitted."""
+    managed_path = tmp_path / "application" / "sde_db.sqlite"
+    release = _write_release(tmp_path / "managed-release")
+
+    initialized = runner.invoke(app, ["db", "init", "--tenant", "test"])
+    synced = runner.invoke(app, ["db", "sync", "--from", str(release)])
+    count = runner.invoke(app, ["db", "count", "--dataset", "types", "--indent", "-1"])
+
+    assert initialized.exit_code == 0, initialized.output
+    assert json.loads(initialized.stdout)["database"] == str(managed_path)
+    assert synced.exit_code == 0, synced.output
+    assert json.loads(synced.stdout)["release_id"] == "r1"
+    assert count.exit_code == 0, count.output
+    assert count.stdout == "2\n"
+    assert managed_path.is_file()
+
+
+def test_create_uses_managed_database_by_default(tmp_path: Path) -> None:
+    """Seeded creation publishes to the application-managed path."""
+    managed_path = tmp_path / "application" / "sde_db.sqlite"
+    release = _write_release(tmp_path / "managed-create")
+
+    result = runner.invoke(
+        app,
+        ["db", "create", "--from", str(release), "--tenant", "test"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {
+        "database": str(managed_path),
+        "tenant": "test",
+        "release_id": "r1",
+    }
+    assert managed_path.is_file()
+
+
+def test_explicit_database_overrides_managed_path(tmp_path: Path) -> None:
+    """An explicit --db path never falls back to the managed database."""
+    managed_path = tmp_path / "application" / "sde_db.sqlite"
+    explicit_path = tmp_path / "user" / "sde.db"
+
+    result = runner.invoke(
+        app,
+        ["db", "init", "--db", str(explicit_path), "--tenant", "test"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["database"] == str(explicit_path)
+    assert explicit_path.is_file()
+    assert not managed_path.exists()
+
+
+def test_open_command_does_not_create_missing_managed_database(
+    tmp_path: Path,
+) -> None:
+    """Commands that open a database leave an absent managed path unchanged."""
+    managed_path = tmp_path / "application" / "sde_db.sqlite"
+
+    result = runner.invoke(app, ["db", "releases"])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "Database does not exist" in result.stderr
+    assert not managed_path.exists()
 
 
 def test_sync_passes_source_directory_and_emits_summary(
@@ -318,7 +390,7 @@ def test_sync_uses_database_tenant_and_emits_only_json(
             tenants.append(tenant)
             self.tenant = tenant
 
-        def __enter__(self) -> FakeClient:
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *args: object) -> None:
@@ -572,7 +644,7 @@ def test_freshness_uses_database_tenant_and_emits_report(
         def __init__(self, *, tenant: str) -> None:
             tenants.append(tenant)
 
-        def __enter__(self) -> FakeClient:
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *args: object) -> None:

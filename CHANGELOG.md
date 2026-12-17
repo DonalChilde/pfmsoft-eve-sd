@@ -18,6 +18,9 @@ _Overview of the changes_
 
 ### Added
 
+- Added application-managed database support to all `eve-sd db` commands when
+  `--db` is omitted, while preserving explicit user-provided database paths.
+
 ### Changed
 
 ### Deprecated

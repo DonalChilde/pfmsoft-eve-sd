@@ -18,6 +18,7 @@ def test_root_callback_initializes_settings_and_logging_for_subcommands(
     """The root context exposes the initialized settings to nested commands."""
     settings = EveSDSettings(
         application_directory=tmp_path,
+        sde_database_file=tmp_path / "sde_db.sqlite",
         logging_directory=tmp_path / "logs",
     )
     load = Mock(return_value=settings)
@@ -64,7 +65,11 @@ def test_embedded_app_uses_host_context_without_initialization(
     """The reusable app inherits host settings without configuring logging."""
     from pfmsoft.eve_sd.cli import app as reusable_app
 
-    settings = EveSDSettings(tmp_path, tmp_path / "logs")
+    settings = EveSDSettings(
+        application_directory=tmp_path,
+        sde_database_file=tmp_path / "sde_db.sqlite",
+        logging_directory=tmp_path / "logs",
+    )
     host_context = {SETTINGS_KEY: settings, "host": "preserved"}
     load = Mock(side_effect=AssertionError("embedded app loaded settings"))
     setup = Mock(side_effect=AssertionError("embedded app configured logging"))
@@ -104,3 +109,25 @@ def test_embedded_app_uses_host_context_without_initialization(
     assert result.stdout.strip() == "[]"
     load.assert_not_called()
     setup.assert_not_called()
+
+
+def test_embedded_database_app_uses_host_managed_path(tmp_path: Path) -> None:
+    """An embedded database app resolves --db defaults from host settings."""
+    from pfmsoft.eve_sd.cli.db import app as database_app
+
+    settings = EveSDSettings(
+        application_directory=tmp_path,
+        sde_database_file=tmp_path / "managed.db",
+        logging_directory=tmp_path / "logs",
+    )
+    host = typer.Typer()
+
+    @host.callback()
+    def initialize_host(ctx: typer.Context) -> None:
+        ctx.obj = {SETTINGS_KEY: settings}
+
+    host.add_typer(database_app, name="db")
+    result = CliRunner().invoke(host, ["db", "init", "--tenant", "test"])
+
+    assert result.exit_code == 0, result.output
+    assert settings.sde_database_file.is_file()

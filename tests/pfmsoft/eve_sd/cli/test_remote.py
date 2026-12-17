@@ -18,7 +18,11 @@ runner = CliRunner()
 @pytest.fixture(autouse=True)
 def isolate_cli_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Prevent CLI initialization from changing real settings or logging."""
-    settings = EveSDSettings(tmp_path, tmp_path / "logs")
+    settings = EveSDSettings(
+        application_directory=tmp_path,
+        sde_database_file=tmp_path / "sde_db.sqlite",
+        logging_directory=tmp_path / "logs",
+    )
     monkeypatch.setattr("pfmsoft.eve_sd.cli.main_typer.get_settings", lambda: settings)
     monkeypatch.setattr(
         "pfmsoft.eve_sd.cli.main_typer.setup_logging", lambda *, log_dir: None

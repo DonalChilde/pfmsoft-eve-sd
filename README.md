@@ -72,21 +72,27 @@ Choose one of the following workflows; both bind their storage to a tenant.
 
 ### SQLite: indexed queries
 
-Create an empty database, sync its first release, and query it:
+By default, database commands use the managed file in the eve-sd application
+directory (`sde_db.sqlite`). Create an empty managed database, sync its first
+release, and query it:
 
 ```bash
-eve-sd db init --db ./data/sde.db --tenant tranquility
-eve-sd db sync --db ./data/sde.db
-eve-sd db datasets --db ./data/sde.db
-eve-sd db get --db ./data/sde.db --dataset types --key 34
+eve-sd db init --tenant tranquility
+eve-sd db sync
+eve-sd db datasets
+eve-sd db get --dataset types --key 34
 ```
 
 Each database is bound to the tenant chosen at initialization. Alternatively,
 create and seed a database in one operation:
 
 ```bash
-eve-sd db create --db ./data/sde.db --tenant tranquility --download
+eve-sd db create --tenant tranquility --download
 ```
+
+Pass `--db PATH` to any database command to use a user-provided file instead of
+the managed database. Commands never implicitly create a missing database
+except for `init` and `create`.
 
 Both `init` and `create` refuse to replace an existing path. `init` leaves an
 empty target; `create` stages the seeded target and publishes it only on success.
@@ -96,10 +102,10 @@ Seeded database `create` requires hard-link support in the destination filesyste
 for dataset versions not already stored. It validates and publishes the release
 atomically, leaving the previous current release intact if the operation fails.
 It reports dataset additions, changes, reuse, and removals, not record-level
-differences. Use `db freshness --db ./data/sde.db` to compare local current
-data versions and membership with remote latest without changing the database.
-Freshness does not compare schemas. See [Query SQLite data](#query-sqlite-data)
-and [Manage release history](#manage-release-history) for more operations.
+differences. Use `db freshness` to compare local current data versions and
+membership with remote latest without changing the managed database. Freshness
+does not compare schemas. See [Query SQLite data](#query-sqlite-data) and
+[Manage release history](#manage-release-history) for more operations.
 
 ### File store: sequential reads
 
