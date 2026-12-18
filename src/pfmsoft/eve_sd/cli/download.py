@@ -20,17 +20,19 @@ from pfmsoft.eve_sd.cli.output import (
     show_download_progress,
     write_json,
 )
-from pfmsoft.eve_sd.settings import DEFAULT_TENANT, LATEST
+from pfmsoft.eve_sd.cli.settings import resolve_tenant
+from pfmsoft.eve_sd.settings import LATEST
 
 
 def download(
+    ctx: typer.Context,
     to: Annotated[
         Path,
         typer.Option("--to", help="Output directory for the release.", file_okay=False),
     ],
     tenant: Annotated[
-        str, typer.Option("--tenant", help="Tenant whose release to download.")
-    ] = DEFAULT_TENANT,
+        str | None, typer.Option("--tenant", help="Tenant whose release to download.")
+    ] = None,
     release: Annotated[
         str, typer.Option("--release", help="Release ID or latest.")
     ] = LATEST,
@@ -40,7 +42,8 @@ def download(
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
     """Download all JSONL datasets and schemas for one release."""
-    with report_errors(), SdeClient(tenant=tenant) as client:
+    selected_tenant = resolve_tenant(ctx, tenant)
+    with report_errors(), SdeClient(tenant=selected_tenant) as client:
         directory = client.download_release(
             to,
             release=release,

@@ -220,7 +220,7 @@ def parse_record_schema(
 def _decode_object(
     content: bytes | str | Mapping[str, object],
     *,
-    error_type: type[ManifestError] | type[SchemaError],
+    error_type: type[ManifestError | SchemaError],
     label: str,
 ) -> JsonObject:
     """Decode JSON input and require a top-level object."""

@@ -232,6 +232,57 @@ def test_offline_sync_rejects_retained_schema_conflict(
     assert store.current_release_id == "release-1"
 
 
+def test_offline_sync_rejects_corrupted_retained_data(
+    tmp_path: Path, release_directory: Path
+) -> None:
+    """Reactivation rejects a retained release with changed data bytes."""
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
+    store.sync(release_directory)
+    second = _write_release(
+        tmp_path,
+        release_id="release-2",
+        release_date="2026-12-02T11:06:48Z",
+        tables={"types": ("types-v2", SCHEMA, [{"id": 3}])},
+    )
+    store.sync(second)
+    store.rollback(release="release-1")
+    retained_data = store.dataset_path("types", release="release-2")
+    original = retained_data.read_bytes()
+    corrupted = original.replace(b'"id": 3', b'"id": 9', 1)
+    assert corrupted != original and len(corrupted) == len(original)
+    retained_data.write_bytes(corrupted)
+
+    with pytest.raises(FileStoreIntegrityError, match="types.*data"):
+        store.sync(second)
+
+    assert store.current_release_id == "release-1"
+
+
+def test_rollback_rejects_corrupted_retained_data(
+    tmp_path: Path, release_directory: Path
+) -> None:
+    """Rollback rejects a retained release with changed data bytes."""
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
+    store.sync(release_directory)
+    second = _write_release(
+        tmp_path,
+        release_id="release-2",
+        release_date="2026-12-02T11:06:48Z",
+        tables={"types": ("types-v2", SCHEMA, [{"id": 3}])},
+    )
+    store.sync(second)
+    retained_data = store.dataset_path("types", release="release-1")
+    original = retained_data.read_bytes()
+    corrupted = original.replace(b'"id": 1', b'"id": 9', 1)
+    assert corrupted != original and len(corrupted) == len(original)
+    retained_data.write_bytes(corrupted)
+
+    with pytest.raises(FileStoreIntegrityError, match="types.*data"):
+        store.rollback(release="release-1")
+
+    assert store.current_release_id == "release-2"
+
+
 @pytest.mark.parametrize("data_version", ["types-v1", "types-v2"])
 def test_sync_rejects_corrupted_reusable_schema(
     tmp_path: Path, release_directory: Path, data_version: str
@@ -254,6 +305,31 @@ def test_sync_rejects_corrupted_reusable_schema(
     stored_schema.write_bytes(corrupted)
 
     with pytest.raises(FileStoreIntegrityError, match="types.*schema"):
+        store.sync(second)
+
+    assert store.current_release_id == "release-1"
+    assert not (store.path / "releases" / "release-2").exists()
+
+
+def test_sync_rejects_corrupted_reusable_data(
+    tmp_path: Path, release_directory: Path
+) -> None:
+    """A later release cannot reuse a corrupted same-size data asset."""
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
+    store.sync(release_directory)
+    second = _write_release(
+        tmp_path,
+        release_id="release-2",
+        release_date="2026-12-02T11:06:48Z",
+        tables={"types": ("types-v1", SCHEMA, [{"id": 3}])},
+    )
+    stored_data = store.dataset_path("types")
+    original = stored_data.read_bytes()
+    corrupted = original.replace(b'"id": 1', b'"id": 9', 1)
+    assert corrupted != original and len(corrupted) == len(original)
+    stored_data.write_bytes(corrupted)
+
+    with pytest.raises(FileStoreIntegrityError, match="types.*data"):
         store.sync(second)
 
     assert store.current_release_id == "release-1"

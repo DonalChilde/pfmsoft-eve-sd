@@ -1,0 +1,11 @@
+# Application configuration. On first startup, this template is copied to
+# config.toml in the application directory. Edit that copy to change settings.
+#
+# Default tenant for commands that omit --tenant.
+default_tenant = "tranquility"
+
+# Minimum root logging level. Handlers still apply their own thresholds:
+# INFO for the info log, WARNING for the warning log, and CRITICAL for console.
+# Allowed values: DEBUG, INFO, WARNING, ERROR, or CRITICAL. Default: INFO.
+# Choosing DEBUG does not enable DEBUG output with the default handlers.
+log_level = "INFO"

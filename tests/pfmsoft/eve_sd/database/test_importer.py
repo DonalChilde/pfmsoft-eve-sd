@@ -393,6 +393,8 @@ def test_malformed_or_non_object_record_lines_are_rejected(
     )
     (release / "data" / "types.jsonl").write_text(line, encoding="utf-8")
 
-    with SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database:
-        with pytest.raises(ReleaseImportError, match=message):
-            database.sync(release)
+    with (
+        SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database,
+        pytest.raises(ReleaseImportError, match=message),
+    ):
+        database.sync(release)

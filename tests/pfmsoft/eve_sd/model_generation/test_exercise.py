@@ -3,12 +3,15 @@
 import json
 import sys
 from collections.abc import Iterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from enum import IntEnum
 from pathlib import Path
 from statistics import median
 from types import ModuleType
+from typing import TypedDict
 from unittest.mock import Mock
 
+import msgspec
 import pytest
 
 from pfmsoft.eve_sd import (
@@ -26,16 +29,20 @@ from pfmsoft.eve_sd.file_store import SdeFileStore
 from pfmsoft.eve_sd.model_generation.exercise import (
     ExerciseDataset,
     ExerciseRequest,
+    _converter,  # pyright: ignore[reportPrivateUsage]
     _exercise_dataset,  # pyright: ignore[reportPrivateUsage]
+    _normalize,  # pyright: ignore[reportPrivateUsage]
+    _same_value,  # pyright: ignore[reportPrivateUsage]
     _verify_records,  # pyright: ignore[reportPrivateUsage]
     exercise_models,
+    run_exercise,
 )
 from tests.pfmsoft.eve_sd.database.test_queries import _write_release  # pyright: ignore[reportPrivateUsage]
 from tests.pfmsoft.eve_sd.model_generation.test_generator import (
     SCHEMA,
 )
 from tests.pfmsoft.eve_sd.model_generation.test_generator import (
-    imported_database as imported_database,
+    imported_database as imported_database,  # noqa: PLC0414 - Pytest fixture re-export.
 )
 
 
@@ -379,6 +386,53 @@ def test_unexpected_worker_failure_is_explicit(
     assert all(path.is_file() for path in result.files)
 
 
+def test_invalid_worker_report_is_explicit(
+    imported_database: SdeDatabase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A successful worker with invalid output is not treated as a report."""
+    result = imported_database.generate_models(
+        output=tmp_path / "generated", formats=("msgspec",)
+    )
+    process = Mock(returncode=0, stdout=b"not-json", stderr=b"")
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise.subprocess.run",
+        Mock(return_value=process),
+    )
+
+    with pytest.raises(RuntimeError, match="invalid report"):
+        exercise_models(
+            imported_database,
+            result=result,
+            manifest=imported_database.get_release(),
+            datasets=tuple(imported_database.list_datasets()),
+            options=ModelExerciseOptions(),
+            generation_seconds=0.0,
+            overwrite=False,
+        )
+
+
+def test_exercise_rejects_unsupported_source(
+    imported_database: SdeDatabase, tmp_path: Path
+) -> None:
+    """Exercise requests require one of the supported public backends."""
+    result = imported_database.generate_models(
+        output=tmp_path / "generated", formats=("msgspec",)
+    )
+
+    with pytest.raises(TypeError, match="Unsupported model source"):
+        exercise_models(
+            Mock(),
+            result=result,
+            manifest=imported_database.get_release(),
+            datasets=tuple(imported_database.list_datasets()),
+            options=ModelExerciseOptions(),
+            generation_seconds=0.0,
+            overwrite=False,
+        )
+
+
 @pytest.mark.parametrize(
     "converted",
     [[], [("1", {"id": 1})], [(2, {"id": 1})]],
@@ -423,6 +477,296 @@ def test_worker_rejects_changed_schema_identity(
         "groups": "passed",
         "types": "blocked",
     }
+
+
+def test_run_exercise_builds_sqlite_report(
+    imported_database: SdeDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The in-process worker assembles SQLite source and trial metadata."""
+    manifest = imported_database.get_release()
+    datasets = tuple(imported_database.list_datasets())
+    request = ExerciseRequest(
+        source_kind="sqlite",
+        source_path=str(imported_database.path),
+        source_format_version=DATABASE_VERSION,
+        source_asset_hashes={},
+        tenant=imported_database.tenant,
+        output=".",
+        release_id=manifest.release_id,
+        build_number=manifest.build_number,
+        release_date=manifest.release_date.isoformat().replace("+00:00", "Z"),
+        datasets=tuple(
+            ExerciseDataset(
+                item.name,
+                item.schema_hash,
+                item.key_field,
+                item.key_type,
+                item.record_count,
+            )
+            for item in datasets
+        ),
+        formats=("typeddict",),
+        options=ModelExerciseOptions(),
+        generation_seconds=1.5,
+    )
+
+    def exercise(
+        _source: SdeDatabase | SdeFileStore,
+        _request: ExerciseRequest,
+        dataset: ExerciseDataset,
+        _modules: dict[ModelFormat, ModuleType],
+        trials: list[ModelExerciseTrial],
+        _failures: list[ModelExerciseFailure],
+    ) -> None:
+        trials.append(
+            ModelExerciseTrial(
+                dataset.name,
+                "typeddict",
+                1,
+                "passed",
+                record_count=1,
+                raw_seconds=0.2,
+                converted_seconds=0.3,
+            )
+        )
+
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise._load_format",
+        Mock(return_value=ModuleType("converters")),
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise._exercise_dataset", exercise
+    )
+    monkeypatch.setattr(sys, "path", [*sys.path])
+
+    report = run_exercise(request)
+
+    assert report.success
+    assert isinstance(report.source, SQLiteExerciseSource)
+    assert len(report.trials) == len(datasets)
+    assert all(summary.complete_trials == 1 for summary in report.summaries)
+
+
+def test_run_exercise_builds_file_store_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The in-process worker preserves file-store asset identities."""
+    release = _write_release(
+        tmp_path,
+        release_id="release-1",
+        release_date="2026-12-01T00:00:00Z",
+        tables={"types": ("v1", SCHEMA, [{"id": 1}])},
+    )
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
+    store.sync(release)
+    manifest = store.get_release()
+    datasets = store.list_datasets()
+    request = ExerciseRequest(
+        source_kind="file_store",
+        source_path=str(store.path),
+        source_format_version=1,
+        source_asset_hashes=store.dataset_hashes(),
+        tenant=store.tenant,
+        output=".",
+        release_id=manifest.release_id,
+        build_number=manifest.build_number,
+        release_date=manifest.release_date.isoformat().replace("+00:00", "Z"),
+        datasets=tuple(
+            ExerciseDataset(
+                item.name,
+                item.schema_hash,
+                item.key_field,
+                item.key_type,
+                None,
+            )
+            for item in datasets
+        ),
+        formats=("dataclass",),
+        options=ModelExerciseOptions(),
+        generation_seconds=0.0,
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise._load_format",
+        Mock(return_value=ModuleType("converters")),
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise._exercise_dataset",
+        Mock(),
+    )
+    monkeypatch.setattr(sys, "path", [*sys.path])
+
+    report = run_exercise(request)
+
+    assert report.success
+    assert isinstance(report.source, FileStoreExerciseSource)
+    assert report.source.asset_hashes == request.source_asset_hashes
+    assert report.method.startswith("Wall-clock JSONL iterator reads")
+
+
+def test_run_exercise_reports_import_and_missing_source_failures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Worker setup failures block every requested trial and remain explicit."""
+    request = ExerciseRequest(
+        source_kind="sqlite",
+        source_path=str(tmp_path / "missing.db"),
+        source_format_version=DATABASE_VERSION,
+        source_asset_hashes={},
+        tenant="test",
+        output=".",
+        release_id="release-1",
+        build_number=2026,
+        release_date="2026-12-01T00:00:00Z",
+        datasets=(ExerciseDataset("types", "hash", "id", "integer", 1),),
+        formats=("typeddict",),
+        options=ModelExerciseOptions(repeats=2),
+        generation_seconds=0.0,
+    )
+
+    def import_failure(*_args: object, **_kwargs: object) -> ModuleType:
+        raise ImportError("broken generated package")
+
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise._load_format", import_failure
+    )
+    monkeypatch.setattr(sys, "path", [*sys.path])
+
+    report = run_exercise(request)
+
+    assert not report.success
+    assert [failure.stage for failure in report.failures] == ["import", "source"]
+    assert len(report.trials) == 2
+    assert all(trial.status == "blocked" for trial in report.trials)
+    assert report.summaries[0].complete_trials == 0
+
+
+def test_run_exercise_blocks_stale_dataset_metadata(
+    imported_database: SdeDatabase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dataset changed after generation blocks only that dataset."""
+    manifest = imported_database.get_release()
+    datasets = tuple(imported_database.list_datasets())
+    request = ExerciseRequest(
+        source_kind="sqlite",
+        source_path=str(imported_database.path),
+        source_format_version=DATABASE_VERSION,
+        source_asset_hashes={},
+        tenant=imported_database.tenant,
+        output=".",
+        release_id=manifest.release_id,
+        build_number=manifest.build_number,
+        release_date=manifest.release_date.isoformat().replace("+00:00", "Z"),
+        datasets=tuple(
+            ExerciseDataset(
+                item.name,
+                "stale" if item.name == "types" else item.schema_hash,
+                item.key_field,
+                item.key_type,
+                item.record_count,
+            )
+            for item in datasets
+        ),
+        formats=("typeddict",),
+        options=ModelExerciseOptions(repeats=2),
+        generation_seconds=0.0,
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise._load_format",
+        Mock(return_value=ModuleType("converters")),
+    )
+    exercised: list[str] = []
+
+    def exercise(
+        _source: SdeDatabase | SdeFileStore,
+        _request: ExerciseRequest,
+        dataset: ExerciseDataset,
+        _modules: dict[ModelFormat, ModuleType],
+        trials: list[ModelExerciseTrial],
+        _failures: list[ModelExerciseFailure],
+    ) -> None:
+        exercised.append(dataset.name)
+        trials.extend(
+            ModelExerciseTrial(dataset.name, "typeddict", trial, "passed")
+            for trial in (1, 2)
+        )
+
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.model_generation.exercise._exercise_dataset", exercise
+    )
+    monkeypatch.setattr(sys, "path", [*sys.path])
+
+    report = run_exercise(request)
+
+    assert not report.success
+    assert exercised == ["groups"]
+    assert [failure.stage for failure in report.failures] == ["source"]
+    assert sum(trial.status == "blocked" for trial in report.trials) == 2
+
+
+def test_normalization_preserves_unset_fields_and_json_types() -> None:
+    """Normalization supports generated representations without coercing values."""
+    missing = object()
+
+    @dataclass
+    class Data:
+        required: int
+        omitted: object = missing
+
+    class Struct(msgspec.Struct):
+        required: int
+        omitted: int | msgspec.UnsetType = msgspec.UNSET
+
+    class State(IntEnum):
+        READY = 1
+
+    assert _normalize(Data(1), missing=missing) == {"required": 1}
+    assert _normalize(Struct(1), missing=missing) == {"required": 1}
+    assert _normalize(
+        {"state": State.READY, "items": [State.READY]}, missing=missing
+    ) == {
+        "state": 1,
+        "items": [1],
+    }
+    assert not _same_value(1, 1.0)
+    assert not _same_value([1], [1, 2])
+    assert not _same_value({"id": 1}, {"id": 2})
+
+
+def test_converter_validates_generated_contract() -> None:
+    """Generated converters must be callable, annotated, and use the right model."""
+
+    class TypedRecord(TypedDict):
+        id: int
+
+    class DataRecord(msgspec.Struct):
+        id: int
+
+    def typed(record: dict[str, object]) -> TypedRecord:
+        return TypedRecord(id=int(record["id"]))  # pyright: ignore[reportArgumentType]
+
+    module = ModuleType("converter")
+    module.typed = typed
+    module.unannotated = lambda record: record
+    module.msgspec = typed
+
+    converter, root, missing = _converter(module, "typed", "typeddict")
+    assert converter({"id": 1}) == {"id": 1}
+    assert root is TypedRecord
+    assert missing is msgspec.UNSET
+
+    with pytest.raises(TypeError, match="Missing generated converter"):
+        _converter(module, "missing", "typeddict")
+    with pytest.raises(TypeError, match="no model return annotation"):
+        _converter(module, "unannotated", "typeddict")
+    with pytest.raises(ValueError, match="wrong model representation"):
+        _converter(module, "msgspec", "msgspec")
+
+    module.msgspec_record = Mock(return_value=DataRecord(1))
+    module.msgspec_record.__annotations__ = {"return": DataRecord}
+    converted, root, missing = _converter(module, "msgspec_record", "msgspec")
+    assert converted({"id": 1}) == DataRecord(1)
+    assert root is DataRecord
+    assert missing is msgspec.UNSET
 
 
 def test_exercising_rejects_an_active_transaction(
@@ -599,14 +943,16 @@ def test_exercise_report_cannot_replace_the_source_database(
     source = tmp_path / "model-exercise.json"
     original = imported_database.path.read_bytes()
     source.write_bytes(original)
-    with SdeDatabase.open(source) as database:
-        with pytest.raises(ValueError, match="source database"):
-            database.generate_models(
-                output=tmp_path,
-                formats=("msgspec",),
-                overwrite=True,
-                exercise=ModelExerciseOptions(),
-            )
+    with (
+        SdeDatabase.open(source) as database,
+        pytest.raises(ValueError, match="source database"),
+    ):
+        database.generate_models(
+            output=tmp_path,
+            formats=("msgspec",),
+            overwrite=True,
+            exercise=ModelExerciseOptions(),
+        )
     assert source.read_bytes() == original
     assert not (tmp_path / "eve_sde_msgspec").exists()
 

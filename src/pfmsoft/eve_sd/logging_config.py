@@ -18,15 +18,16 @@ logger = logging.getLogger(__name__)
 logger.addHandler(logging.NullHandler())
 
 
-def setup_logging(log_dir: Path) -> None:
+def setup_logging(*, log_dir: Path, log_level: str = "INFO") -> None:
     """Create log directories and configure application-wide logging.
 
     Args:
         log_dir: Directory where log files are written.
+        log_level: Root logger threshold for configured application logging.
 
     Notes:
         The resulting configuration sets:
-        - root logger level to ``DEBUG``
+        - root logger level to the configured value
         - rotating file logs for INFO and WARNING+
         - console output at ``CRITICAL`` level
     - log directory and configured log files are created during setup level
@@ -110,7 +111,7 @@ def setup_logging(log_dir: Path) -> None:
         "loggers": {
             "": {
                 "handlers": ["rot_file_info", "rot_file_warn", "console"],
-                "level": "DEBUG",
+                "level": log_level,
             },
         },
     }

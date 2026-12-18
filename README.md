@@ -48,7 +48,7 @@ schemas. They are separate stores and can be used independently.
 |             | SQLite database                                                                 | File store                                              |
 | ----------- | ------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | Best for    | Looking up records by key, paging, counting, or filtering by publication status | Sequentially reading whole datasets with bounded memory |
-| Stored data | Records and indexes in a SQLite file                                            | Original JSONL files and schemas in a directory         |
+| Stored data | Records and indexes in an application-managed or user-supplied SQLite file      | Original JSONL files and schemas in a directory         |
 | Read API    | Single records or lists of `(key, record)` pairs                                | Iterator of record dictionaries or converted objects    |
 | CLI         | `eve-sd db`                                                                     | `eve-sd store`                                          |
 | History     | Rollback and range retention                                                    | Rollback; all releases retained                         |
@@ -72,21 +72,62 @@ Choose one of the following workflows; both bind their storage to a tenant.
 
 ### SQLite: indexed queries
 
-Create an empty database, sync its first release, and query it:
+Database commands support two path modes:
+
+- **Application-managed database:** omit `--db` and eve-sd uses
+  `<application-directory>/sde_db.sqlite`.
+- **User-supplied database:** pass `--db PATH` to use that SQLite file instead.
+  The path can be absolute or relative to the current directory.
+
+Create an empty managed database, sync its first release, and query it:
 
 ```bash
-eve-sd db init --db ./data/sde.db --tenant tranquility
-eve-sd db sync --db ./data/sde.db
-eve-sd db datasets --db ./data/sde.db
-eve-sd db get --db ./data/sde.db --dataset types --key 34
+eve-sd db init --tenant tranquility
+eve-sd db sync
+eve-sd db datasets
+eve-sd db get --dataset types --key 34
 ```
+
+The platform default application directory can be changed for an invocation by
+putting the global option before the command:
+
+```bash
+eve-sd --application-directory ./eve-sd-app db init --tenant tranquility
+eve-sd --application-directory ./eve-sd-app db sync
+eve-sd --application-directory ./eve-sd-app db datasets
+```
+
+All subsequent commands that omit `--db` use
+`./eve-sd-app/sde_db.sqlite` when invoked with that same application-directory
+selection. The directory can also be selected with
+`PFMSOFT_EVE_SD_APPLICATION_DIRECTORY`; see [Output and settings](#output-and-settings).
 
 Each database is bound to the tenant chosen at initialization. Alternatively,
 create and seed a database in one operation:
 
 ```bash
-eve-sd db create --db ./data/sde.db --tenant tranquility --download
+eve-sd db create --tenant tranquility --download
 ```
+
+Pass `--db PATH` to any `db` command to create or work with a user-supplied
+file:
+
+```bash
+eve-sd db init --db ./data/team-sde.db --tenant tranquility
+eve-sd db sync --db ./data/team-sde.db
+eve-sd db datasets --db ./data/team-sde.db
+eve-sd db create --db ./data/seeded-sde.db --tenant tranquility --download
+```
+
+An explicit `--db` path takes precedence over the managed location; eve-sd does
+not copy, move, or register that file in the application directory. A selected
+file remains tenant-bound to the value stored when it was initialized. On
+existing databases, `--tenant` is not an open-time override.
+
+Commands never implicitly create a missing database except for `init` and
+`create`. Both create missing parent directories as needed. Every other command
+requires an existing eve-sd database at the selected path and does not
+initialize an arbitrary SQLite file.
 
 Both `init` and `create` refuse to replace an existing path. `init` leaves an
 empty target; `create` stages the seeded target and publishes it only on success.
@@ -96,10 +137,10 @@ Seeded database `create` requires hard-link support in the destination filesyste
 for dataset versions not already stored. It validates and publishes the release
 atomically, leaving the previous current release intact if the operation fails.
 It reports dataset additions, changes, reuse, and removals, not record-level
-differences. Use `db freshness --db ./data/sde.db` to compare local current
-data versions and membership with remote latest without changing the database.
-Freshness does not compare schemas. See [Query SQLite data](#query-sqlite-data)
-and [Manage release history](#manage-release-history) for more operations.
+differences. Use `db freshness` to compare local current data versions and
+membership with remote latest without changing the managed database. Freshness
+does not compare schemas. See [Query SQLite data](#query-sqlite-data) and
+[Manage release history](#manage-release-history) for more operations.
 
 ### File store: sequential reads
 
@@ -425,12 +466,41 @@ accept `--indent`: the default is 2 spaces, `--indent 0` produces a single
 line with separator spaces, and a negative value such as `--indent -1`
 produces compact JSON. Run `eve-sd COMMAND --help` for command options.
 
-The standalone CLI creates an application directory and a `logs` subdirectory.
-Set `PFMSOFT_EVE_SD_APPLICATION_DIRECTORY` in the environment or a `.env` or
-`.env.dev` file in the current directory to change its location. The SDE
-service URL defaults to `https://sde.evetech.net/` and is not configured by
-these settings. Requests identify the application with its configured
-User-Agent.
+The standalone CLI creates an application directory, a `logs` subdirectory,
+and a commented `config.toml` file. Use
+`eve-sd --application-directory PATH COMMAND` to select the directory for one
+invocation, or set `PFMSOFT_EVE_SD_APPLICATION_DIRECTORY` in the environment
+or a `.env` or `.env.dev` file in the current directory. The explicit option
+has highest precedence, followed by the process environment, `.env.dev`,
+`.env`, and the platform default.
+
+The default database for standalone `db` commands is
+`<application-directory>/sde_db.sqlite`. Omitting `--db` selects this managed
+file; passing `--db PATH` selects the supplied file instead without changing
+the application directory. The standalone entry point still initializes the
+application directory, configuration, and logging when `--db` is provided.
+Embedded hosts need `EveSDSettings` only when a command omits `--db`, or when
+`init` or `create` must resolve an omitted `--tenant` from configured defaults.
+
+The TOML file configures the tenant used when a command omits `--tenant` and
+the standalone root logging level:
+
+```toml
+default_tenant = "tranquility"
+log_level = "INFO"
+```
+
+`log_level` accepts `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`. File and
+console handlers retain their own thresholds, so this setting filters at the
+root logger before those thresholds are applied. Tenant and log-level values
+come only from `config.toml`; explicit `--tenant` options override the
+configured tenant. Existing databases and file stores remain bound to their
+stored tenant.
+
+`eve-sd --version` prints the version without resolving or initializing
+application settings. The SDE service URL remains the fixed default
+`https://sde.evetech.net/`; it is not configurable. Requests identify the
+application with its configured User-Agent.
 
 ## Python API
 
@@ -440,10 +510,15 @@ owns an open SQLite connection; both support context managers. `SdeFileStore`
 holds no open connection and is not a context manager; each record iterator
 owns its file handle.
 
+`get_settings()` validates settings without creating files. Standalone callers
+that need the application directories and default `config.toml` should call
+`initialize_settings(get_settings(...))`. The standalone CLI performs both
+steps automatically before configuring logging.
+
 ### SQLite Python API
 
-The following creates a new database; use `SdeDatabase.open(path)` for an
-existing one:
+The Python API accepts the database file path directly and does not
+automatically select or create an application directory:
 
 ```python
 from pathlib import Path
@@ -460,6 +535,29 @@ with SdeClient() as client:
         print(db.get_record("types", 34))  # None if the key is absent
         print(db.get_paged_records("types", limit=10))
 ```
+
+Use `SdeDatabase.init(path, tenant=...)` for an empty database,
+`SdeDatabase.create(path, tenant=..., source=...)` for a seeded database, and
+`SdeDatabase.open(path)` for an existing one. Pass `tenant=...` to `open` when
+the caller must enforce an expected tenant; otherwise the database's stored
+tenant is used. `init` and `create` create missing parent directories but
+refuse to replace an existing path, while `open` requires an existing eve-sd
+database.
+
+Applications that want the same managed default as the standalone CLI can use
+the resolved setting explicitly:
+
+```python
+from pfmsoft.eve_sd.settings import get_settings, initialize_settings
+
+settings = initialize_settings(get_settings())
+with SdeDatabase.init(settings.sde_database_file, tenant=settings.default_tenant) as db:
+    print(db.path)
+```
+
+`get_settings()` and `initialize_settings()` are optional for callers supplying
+their own database paths. They should not be replaced by assumptions about the
+platform's application-directory location.
 
 To download and sync separately, call `client.download_release(Path("./downloads"))`
 and pass the returned path to `db.sync(...)`. Both download and sync
@@ -570,11 +668,11 @@ File-store snapshots consist of the original release manifest, JSONL datasets,
 schemas, and local metadata under the store directory. Reused assets may live
 in an earlier release directory; do not edit or remove those files while using
 the store. Newly imported or downloaded assets are hashed once. Sync checks
-the stored digest before reusing a schema, but does not re-hash reused data.
-Ordinary iteration does not re-hash assets. To check for later corruption, run
-`store.verify()` or use the CLI `store verify`; add `release=` and/or
-`dataset=` to narrow the check. Verification reads the selected data and
-schema assets in full and checks their recorded sizes and SHA-256 digests.
+the stored digest before reusing a data or schema asset. Ordinary iteration
+does not re-hash assets. To check for later corruption, run `store.verify()`
+or use the CLI `store verify`; add `release=` and/or `dataset=` to narrow the
+check. Verification reads the selected data and schema assets in full and
+checks their recorded sizes and SHA-256 digests.
 These locally recorded digests detect accidental changes, not authenticity.
 If verification fails, restore from a known-good source or create a fresh
 store; verification does not repair files.

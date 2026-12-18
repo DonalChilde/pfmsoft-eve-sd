@@ -439,7 +439,9 @@ def test_recursive_object_and_encoded_reference(
     )
     module = types.ModuleType(f"recursive_{format_name}")
     monkeypatch.setitem(sys.modules, module.__name__, module)
-    exec(compile(source, module.__name__, "exec", dont_inherit=True), module.__dict__)
+    exec(  # noqa: S102 - Generated source is the subject of this test.
+        compile(source, module.__name__, "exec", dont_inherit=True), module.__dict__
+    )
     model_class: Any = module.types_Café
     child_type = get_type_hints(model_class, include_extras=True)["child"]
     assert model_class in get_args(child_type)
@@ -552,7 +554,9 @@ def test_literal_unicode_is_preserved_in_generated_source(
     )
     module = types.ModuleType("literal_unicode")
     monkeypatch.setitem(sys.modules, module.__name__, module)
-    exec(compile(source, module.__name__, "exec", dont_inherit=True), module.__dict__)
+    exec(  # noqa: S102 - Generated source is the subject of this test.
+        compile(source, module.__name__, "exec", dont_inherit=True), module.__dict__
+    )
     assert get_args(module.types_Note) == tuple(values)
     typed_source = render_models(
         parsed,

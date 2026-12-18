@@ -16,7 +16,8 @@ from pfmsoft.eve_sd.cli.output import (
     report_errors,
     write_json,
 )
-from pfmsoft.eve_sd.settings import DEFAULT_TENANT, LATEST
+from pfmsoft.eve_sd.cli.settings import resolve_tenant
+from pfmsoft.eve_sd.settings import LATEST
 
 app = typer.Typer(no_args_is_help=True, help="Discover remote SDE releases.")
 
@@ -30,26 +31,30 @@ def tenants(indent: IndentOption = DEFAULT_INDENT) -> None:
 
 @app.command()
 def releases(
+    ctx: typer.Context,
     tenant: Annotated[
-        str, typer.Option("--tenant", help="Tenant whose releases to list.")
-    ] = DEFAULT_TENANT,
+        str | None, typer.Option("--tenant", help="Tenant whose releases to list.")
+    ] = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
     """List retained releases for the selected tenant."""
-    with report_errors(), SdeClient(tenant=tenant) as client:
+    selected_tenant = resolve_tenant(ctx, tenant)
+    with report_errors(), SdeClient(tenant=selected_tenant) as client:
         write_json(client.list_releases(), indent=indent)
 
 
 @app.command()
 def release(
+    ctx: typer.Context,
     tenant: Annotated[
-        str, typer.Option("--tenant", help="Tenant whose release to retrieve.")
-    ] = DEFAULT_TENANT,
+        str | None, typer.Option("--tenant", help="Tenant whose release to retrieve.")
+    ] = None,
     release: Annotated[
         str, typer.Option("--release", help="Release ID or latest.")
     ] = LATEST,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
     """Show the full raw manifest for ``latest`` or an explicit release ID."""
-    with report_errors(), SdeClient(tenant=tenant) as client:
+    selected_tenant = resolve_tenant(ctx, tenant)
+    with report_errors(), SdeClient(tenant=selected_tenant) as client:
         write_json(client.get_release(release=release).raw, indent=indent)

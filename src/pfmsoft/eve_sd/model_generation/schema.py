@@ -99,7 +99,7 @@ def _identifier(name: str, dataset: str, path: str) -> None:
 
 def _object(value: object, dataset: str, path: str) -> JsonObject:
     if not isinstance(value, dict):
-        raise ValueError(f"{dataset} {path}: expected a schema object.")
+        raise TypeError(f"{dataset} {path}: expected a schema object.")
     entries = cast(dict[object, object], value)
     if not all(isinstance(k, str) for k in entries):
         raise ValueError(f"{dataset} {path}: expected a schema object.")
@@ -127,7 +127,7 @@ def _pointer(root: JsonObject, reference: str, dataset: str, path: str) -> objec
     current: object = root
     for token in _reference_tokens(reference, dataset, path):
         if not isinstance(current, dict):
-            raise ValueError(f"{dataset} {path}: unresolved reference {reference!r}.")
+            raise TypeError(f"{dataset} {path}: unresolved reference {reference!r}.")
         entries = cast(dict[object, object], current)
         if token not in entries:
             raise ValueError(f"{dataset} {path}: unresolved reference {reference!r}.")
@@ -488,7 +488,7 @@ class SchemaParser:
         )
         raw_required = schema.get("required", [])
         if not isinstance(raw_required, list):
-            raise ValueError(f"{dataset} {path}: invalid required properties.")
+            raise TypeError(f"{dataset} {path}: invalid required properties.")
         required_items = cast(list[object], raw_required)
         required = [item for item in required_items if isinstance(item, str)]
         if (

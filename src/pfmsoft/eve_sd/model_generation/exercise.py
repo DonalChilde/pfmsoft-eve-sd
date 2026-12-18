@@ -292,10 +292,10 @@ def _converter(
     """Resolve a generated converter and validate its declared representation."""
     candidate: object = getattr(module, dataset, None)
     if not callable(candidate):
-        raise ValueError(f"Missing generated converter for {dataset!r}.")
+        raise TypeError(f"Missing generated converter for {dataset!r}.")
     root: object = get_type_hints(candidate).get("return")
     if not isinstance(root, type):
-        raise ValueError(f"Converter {dataset!r} has no model return annotation.")
+        raise TypeError(f"Converter {dataset!r} has no model return annotation.")
     if format_name == "typeddict":
         valid = is_typeddict(root)
     elif format_name == "dataclass":

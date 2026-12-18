@@ -13,9 +13,9 @@ from pfmsoft.eve_sd.cli.output import (
     show_download_progress,
     write_json,
 )
+from pfmsoft.eve_sd.cli.settings import resolve_tenant
 from pfmsoft.eve_sd.cli.storage import SourceOption, release_source
 from pfmsoft.eve_sd.file_store import SdeFileStore
-from pfmsoft.eve_sd.settings import DEFAULT_TENANT
 
 app = typer.Typer(no_args_is_help=True, help="Manage a directory-backed SDE store.")
 
@@ -26,24 +26,30 @@ StoreOption = Annotated[
 
 @app.command()
 def init(
+    ctx: typer.Context,
     store: StoreOption,
     tenant: Annotated[
-        str, typer.Option("--tenant", help="Tenant associated with this store.")
-    ] = DEFAULT_TENANT,
+        str | None, typer.Option("--tenant", help="Tenant associated with this store.")
+    ] = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
     """Create an empty tenant-bound file store."""
     with report_errors():
-        file_store = SdeFileStore.init(store, tenant=tenant)
-        write_json({"store": str(file_store.path), "tenant": tenant}, indent=indent)
+        selected_tenant = resolve_tenant(ctx, tenant)
+        file_store = SdeFileStore.init(store, tenant=selected_tenant)
+        write_json(
+            {"store": str(file_store.path), "tenant": selected_tenant},
+            indent=indent,
+        )
 
 
 @app.command()
 def create(
+    ctx: typer.Context,
     store: StoreOption,
     tenant: Annotated[
-        str, typer.Option("--tenant", help="Tenant associated with this store.")
-    ] = DEFAULT_TENANT,
+        str | None, typer.Option("--tenant", help="Tenant associated with this store.")
+    ] = None,
     download: Annotated[
         bool, typer.Option("--download", help="Download the latest release.")
     ] = False,
@@ -54,14 +60,18 @@ def create(
     with report_errors():
         if download == (source is not None):
             raise ValueError("Choose exactly one source: --download or --from PATH.")
-        with release_source(tenant, directory=source) as selected:
+        selected_tenant = resolve_tenant(ctx, tenant)
+        with release_source(selected_tenant, directory=source) as selected:
             file_store = SdeFileStore.create(
-                store, tenant=tenant, source=selected, progress=show_download_progress
+                store,
+                tenant=selected_tenant,
+                source=selected,
+                progress=show_download_progress,
             )
             write_json(
                 {
                     "store": str(file_store.path),
-                    "tenant": tenant,
+                    "tenant": selected_tenant,
                     "release_id": file_store.get_release().release_id,
                 },
                 indent=indent,
