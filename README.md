@@ -48,7 +48,7 @@ schemas. They are separate stores and can be used independently.
 |             | SQLite database                                                                 | File store                                              |
 | ----------- | ------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | Best for    | Looking up records by key, paging, counting, or filtering by publication status | Sequentially reading whole datasets with bounded memory |
-| Stored data | Records and indexes in a SQLite file                                            | Original JSONL files and schemas in a directory         |
+| Stored data | Records and indexes in an application-managed or user-supplied SQLite file      | Original JSONL files and schemas in a directory         |
 | Read API    | Single records or lists of `(key, record)` pairs                                | Iterator of record dictionaries or converted objects    |
 | CLI         | `eve-sd db`                                                                     | `eve-sd store`                                          |
 | History     | Rollback and range retention                                                    | Rollback; all releases retained                         |
@@ -72,9 +72,14 @@ Choose one of the following workflows; both bind their storage to a tenant.
 
 ### SQLite: indexed queries
 
-By default, database commands use the managed file in the eve-sd application
-directory (`sde_db.sqlite`). Create an empty managed database, sync its first
-release, and query it:
+Database commands support two path modes:
+
+- **Application-managed database:** omit `--db` and eve-sd uses
+  `<application-directory>/sde_db.sqlite`.
+- **User-supplied database:** pass `--db PATH` to use that SQLite file instead.
+  The path can be absolute or relative to the current directory.
+
+Create an empty managed database, sync its first release, and query it:
 
 ```bash
 eve-sd db init --tenant tranquility
@@ -83,6 +88,20 @@ eve-sd db datasets
 eve-sd db get --dataset types --key 34
 ```
 
+The platform default application directory can be changed for an invocation by
+putting the global option before the command:
+
+```bash
+eve-sd --application-directory ./eve-sd-app db init --tenant tranquility
+eve-sd --application-directory ./eve-sd-app db sync
+eve-sd --application-directory ./eve-sd-app db datasets
+```
+
+All subsequent commands that omit `--db` use
+`./eve-sd-app/sde_db.sqlite` when invoked with that same application-directory
+selection. The directory can also be selected with
+`PFMSOFT_EVE_SD_APPLICATION_DIRECTORY`; see [Output and settings](#output-and-settings).
+
 Each database is bound to the tenant chosen at initialization. Alternatively,
 create and seed a database in one operation:
 
@@ -90,9 +109,25 @@ create and seed a database in one operation:
 eve-sd db create --tenant tranquility --download
 ```
 
-Pass `--db PATH` to any database command to use a user-provided file instead of
-the managed database. Commands never implicitly create a missing database
-except for `init` and `create`.
+Pass `--db PATH` to any `db` command to create or work with a user-supplied
+file:
+
+```bash
+eve-sd db init --db ./data/team-sde.db --tenant tranquility
+eve-sd db sync --db ./data/team-sde.db
+eve-sd db datasets --db ./data/team-sde.db
+eve-sd db create --db ./data/seeded-sde.db --tenant tranquility --download
+```
+
+An explicit `--db` path takes precedence over the managed location; eve-sd does
+not copy, move, or register that file in the application directory. A selected
+file remains tenant-bound to the value stored when it was initialized. On
+existing databases, `--tenant` is not an open-time override.
+
+Commands never implicitly create a missing database except for `init` and
+`create`. Both create missing parent directories as needed. Every other command
+requires an existing eve-sd database at the selected path and does not
+initialize an arbitrary SQLite file.
 
 Both `init` and `create` refuse to replace an existing path. `init` leaves an
 empty target; `create` stages the seeded target and publishes it only on success.
@@ -439,6 +474,14 @@ or a `.env` or `.env.dev` file in the current directory. The explicit option
 has highest precedence, followed by the process environment, `.env.dev`,
 `.env`, and the platform default.
 
+The default database for standalone `db` commands is
+`<application-directory>/sde_db.sqlite`. Omitting `--db` selects this managed
+file; passing `--db PATH` selects the supplied file instead without changing
+the application directory. The standalone entry point still initializes the
+application directory, configuration, and logging when `--db` is provided.
+Embedded hosts need `EveSDSettings` only when a command omits `--db`, or when
+`init` or `create` must resolve an omitted `--tenant` from configured defaults.
+
 The TOML file configures the tenant used when a command omits `--tenant` and
 the standalone root logging level:
 
@@ -474,8 +517,8 @@ steps automatically before configuring logging.
 
 ### SQLite Python API
 
-The following creates a new database; use `SdeDatabase.open(path)` for an
-existing one:
+The Python API accepts the database file path directly and does not
+automatically select or create an application directory:
 
 ```python
 from pathlib import Path
@@ -492,6 +535,31 @@ with SdeClient() as client:
         print(db.get_record("types", 34))  # None if the key is absent
         print(db.get_paged_records("types", limit=10))
 ```
+
+Use `SdeDatabase.init(path, tenant=...)` for an empty database,
+`SdeDatabase.create(path, tenant=..., source=...)` for a seeded database, and
+`SdeDatabase.open(path)` for an existing one. Pass `tenant=...` to `open` when
+the caller must enforce an expected tenant; otherwise the database's stored
+tenant is used. `init` and `create` create missing parent directories but
+refuse to replace an existing path, while `open` requires an existing eve-sd
+database.
+
+Applications that want the same managed default as the standalone CLI can use
+the resolved setting explicitly:
+
+```python
+from pfmsoft.eve_sd.settings import get_settings, initialize_settings
+
+settings = initialize_settings(get_settings())
+with SdeDatabase.init(
+    settings.sde_database_file, tenant=settings.default_tenant
+) as db:
+    print(db.path)
+```
+
+`get_settings()` and `initialize_settings()` are optional for callers supplying
+their own database paths. They should not be replaced by assumptions about the
+platform's application-directory location.
 
 To download and sync separately, call `client.download_release(Path("./downloads"))`
 and pass the returned path to `db.sync(...)`. Both download and sync
