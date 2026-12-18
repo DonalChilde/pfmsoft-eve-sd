@@ -19,11 +19,13 @@ argument-hint: "describe the function, class, or module to test"
 ## Test Data
 
 SDE test data lives in `tests/resources/sde_data/`:
+
 - `tests/resources/sde_data/__init__.py` — shared constants / data helpers
 - `tests/resources/sde_data/jsonl/` — sample `.jsonl` files (first ~3 rows of real data)
 - `tests/resources/sde_data/yaml/` — sample YAML equivalents
 
 Import test data like:
+
 ```python
 from importlib.resources import files as resource_files
 ```
@@ -31,6 +33,7 @@ from importlib.resources import files as resource_files
 ## Conftest & Fixtures
 
 Root `conftest.py` (`tests/conftest.py`) provides:
+
 - `test_output_dir` (session-scoped `tmp_path_factory`) — use for output file tests
 - `--runslow` CLI flag — gate expensive tests with `@pytest.mark.slow`
 
@@ -38,8 +41,8 @@ Add module-level fixtures to the nearest `conftest.py` for that subtree.
 
 ## Markers
 
-| Marker | Usage |
-|--------|-------|
+| Marker              | Usage                                       |
+| ------------------- | ------------------------------------------- |
 | `@pytest.mark.slow` | Tests that hit network, disk, or take > 1 s |
 
 ```python
