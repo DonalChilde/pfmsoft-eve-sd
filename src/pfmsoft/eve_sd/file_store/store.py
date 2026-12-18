@@ -295,6 +295,7 @@ class SdeFileStore:
                         raise FileStoreIntegrityError(
                             f"Release {manifest.release_id!r} schema {name!r} conflicts."
                         )
+                self.verify(release=manifest.release_id)
                 if previous_id != manifest.release_id:
                     self._write_current(manifest.release_id)
                 return self._import_summary(manifest, previous)
@@ -625,7 +626,8 @@ class SdeFileStore:
         """Atomically set an earlier retained release as current."""
         if not release:
             raise ValueError("release must be a non-empty string.")
-        target = self._load_release(release).manifest
+        stored_target = self._load_release(release)
+        target = stored_target.manifest
         current_id = self.current_release_id
         if current_id is None:
             raise FileStoreNotFoundError("File store has no current release.")
@@ -637,6 +639,7 @@ class SdeFileStore:
             raise ReleaseImportError(
                 f"Release {release!r} is newer than current release {current_id!r}."
             )
+        self.verify(release=release)
         self._write_current(release)
         return RollbackResult(
             previous_release_id=current_id, current_release_id=release
