@@ -348,6 +348,13 @@ class SdeFileStore:
                         raise ReleaseImportError(
                             f"Missing reusable data for dataset {name!r}."
                         )
+                    if self._hash_file(self._asset_path(old_dataset.data)) != (
+                        old_dataset.data.sha256,
+                        old_dataset.data.size,
+                    ):
+                        raise FileStoreIntegrityError(
+                            f"Dataset {name!r} data asset failed its integrity check."
+                        )
                     data_asset = old_dataset.data
 
                 staged_datasets[name] = {

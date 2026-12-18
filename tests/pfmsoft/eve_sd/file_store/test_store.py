@@ -311,6 +311,31 @@ def test_sync_rejects_corrupted_reusable_schema(
     assert not (store.path / "releases" / "release-2").exists()
 
 
+def test_sync_rejects_corrupted_reusable_data(
+    tmp_path: Path, release_directory: Path
+) -> None:
+    """A later release cannot reuse a corrupted same-size data asset."""
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
+    store.sync(release_directory)
+    second = _write_release(
+        tmp_path,
+        release_id="release-2",
+        release_date="2026-12-02T11:06:48Z",
+        tables={"types": ("types-v1", SCHEMA, [{"id": 3}])},
+    )
+    stored_data = store.dataset_path("types")
+    original = stored_data.read_bytes()
+    corrupted = original.replace(b'"id": 1', b'"id": 9', 1)
+    assert corrupted != original and len(corrupted) == len(original)
+    stored_data.write_bytes(corrupted)
+
+    with pytest.raises(FileStoreIntegrityError, match="types.*data"):
+        store.sync(second)
+
+    assert store.current_release_id == "release-1"
+    assert not (store.path / "releases" / "release-2").exists()
+
+
 def test_import_iterate_convert_verify_and_reopen(
     tmp_path: Path, release_directory: Path
 ) -> None:
