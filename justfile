@@ -30,19 +30,29 @@ git-cleanup force="":
 # Run tests with pytest
 test:
     @echo "Running tests..."
-    pytest tests/
+    uv run pytest
 
 # Run tests with coverage
 coverage:
     @echo "Running tests with coverage..."
-    pytest --cov=src/ --cov-report=term-missing tests/
+    uv run pytest --cov=src --cov-report=term-missing
 
-# Run ruff check
+# Run lint and formatting checks
 ruff:
-    @echo "Running ruff check..."
-    ruff check 
-    ruff format --check 
+    @echo "Running lint checks..."
+    uv run ruff check
+    @echo "Checking formatting..."
+    uv run ruff format --check
 
-# Run before PR
-ci: coverage ruff
-    
+# Build source and wheel distributions
+build:
+    @echo "Building distributions..."
+    uv build
+
+# Reproduce the GitHub CI checks
+ci:
+    @echo "Installing locked dependencies..."
+    uv sync --locked
+    just ruff
+    just test
+    just build
