@@ -43,7 +43,8 @@ _Overview of the changes_
 ### Fixed
 
 - File-store rollback and retained-release sync now reject corrupted assets
-  before making the release current.
+  before making the release current, and new sync releases verify reused data
+  and schema assets before publication.
 
 ### Security
 

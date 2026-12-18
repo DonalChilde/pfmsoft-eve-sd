@@ -54,5 +54,5 @@ ci:
     @echo "Installing locked dependencies..."
     uv sync --locked
     just ruff
-    just test
+    _TYPER_FORCE_DISABLE_TERMINAL=1 just test
     just build

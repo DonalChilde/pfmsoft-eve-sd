@@ -668,11 +668,11 @@ File-store snapshots consist of the original release manifest, JSONL datasets,
 schemas, and local metadata under the store directory. Reused assets may live
 in an earlier release directory; do not edit or remove those files while using
 the store. Newly imported or downloaded assets are hashed once. Sync checks
-the stored digest before reusing a schema, but does not re-hash reused data.
-Ordinary iteration does not re-hash assets. To check for later corruption, run
-`store.verify()` or use the CLI `store verify`; add `release=` and/or
-`dataset=` to narrow the check. Verification reads the selected data and
-schema assets in full and checks their recorded sizes and SHA-256 digests.
+the stored digest before reusing a data or schema asset. Ordinary iteration
+does not re-hash assets. To check for later corruption, run `store.verify()`
+or use the CLI `store verify`; add `release=` and/or `dataset=` to narrow the
+check. Verification reads the selected data and schema assets in full and
+checks their recorded sizes and SHA-256 digests.
 These locally recorded digests detect accidental changes, not authenticity.
 If verification fails, restore from a known-good source or create a fresh
 store; verification does not repair files.
