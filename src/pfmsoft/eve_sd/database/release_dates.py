@@ -28,7 +28,7 @@ def parse_release_date(value: object, release_id: str) -> datetime:
             f"Release {release_id!r} has an invalid stored date."
         )
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value)
     except ValueError as error:
         raise ReleaseIntegrityError(
             f"Release {release_id!r} has an invalid stored date."

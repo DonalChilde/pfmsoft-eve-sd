@@ -251,11 +251,9 @@ class SdeClient:
                 for dataset_name, asset_type, job_url, relative_path in jobs
             }
             try:
-                completed = 0
-                for future in as_completed(future_jobs):
+                for completed, future in enumerate(as_completed(future_jobs), start=1):
                     dataset_name, asset_type = future_jobs[future]
                     future.result()
-                    completed += 1
                     if progress is not None:
                         progress(
                             DownloadProgress(

@@ -50,8 +50,8 @@ def retain_release_range(
         Release IDs retained or removed and counts of content and schemas to prune.
 
     Raises:
-        ValueError: If a selector is empty, the dry-run flag is invalid, or the
-            range is reversed.
+        TypeError: If the dry-run flag is not a boolean.
+        ValueError: If a selector is empty or the range is reversed.
         ReleaseNotFoundError: If either boundary is not retained.
         ReleaseIntegrityError: If target current release metadata is damaged.
         DatabaseError: If database metadata is invalid or the transaction fails.
@@ -61,7 +61,7 @@ def retain_release_range(
     if not isinstance(oldest, str) or not oldest:
         raise ValueError("oldest must be a non-empty string.")
     if not isinstance(dry_run, bool):
-        raise ValueError("dry_run must be a bool.")
+        raise TypeError("dry_run must be a bool.")
 
     connection = database.connection
     try:

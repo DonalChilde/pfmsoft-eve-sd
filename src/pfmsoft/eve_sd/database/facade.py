@@ -727,6 +727,7 @@ class SdeDatabase:
             Release IDs and orphaned content/schema counts for the operation.
 
         Raises:
+            TypeError: If dry_run is not a boolean.
             ValueError: If bounds are empty, invalid, or out of order.
             ReleaseNotFoundError: If either boundary is not retained.
             ReleaseIntegrityError: If target current release metadata is corrupt.

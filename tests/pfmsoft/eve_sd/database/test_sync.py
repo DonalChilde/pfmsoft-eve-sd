@@ -497,9 +497,9 @@ def test_sync_rejects_a_client_for_another_tenant(tmp_path: Path) -> None:
     with (
         SdeDatabase.init(tmp_path / "sde.db", tenant="tranquility") as database,
         _client(latest, {}, requested, tenant="singularity") as client,
+        pytest.raises(TenantMismatchError),
     ):
-        with pytest.raises(TenantMismatchError):
-            database.sync(client)
+        database.sync(client)
 
     assert requested == []
 

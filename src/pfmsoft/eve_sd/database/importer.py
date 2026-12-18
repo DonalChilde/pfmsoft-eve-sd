@@ -939,4 +939,4 @@ def _format_release_date(value: datetime) -> str:
 
 def _parse_stored_date(value: str) -> datetime:
     """Parse a database release timestamp as normalized UTC."""
-    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
+    return datetime.fromisoformat(value).astimezone(UTC)

@@ -35,7 +35,7 @@ from tests.pfmsoft.eve_sd.model_generation.test_generator import (
     SCHEMA,
 )
 from tests.pfmsoft.eve_sd.model_generation.test_generator import (
-    imported_database as imported_database,
+    imported_database as imported_database,  # noqa: PLC0414 - Pytest fixture re-export.
 )
 
 
@@ -599,14 +599,16 @@ def test_exercise_report_cannot_replace_the_source_database(
     source = tmp_path / "model-exercise.json"
     original = imported_database.path.read_bytes()
     source.write_bytes(original)
-    with SdeDatabase.open(source) as database:
-        with pytest.raises(ValueError, match="source database"):
-            database.generate_models(
-                output=tmp_path,
-                formats=("msgspec",),
-                overwrite=True,
-                exercise=ModelExerciseOptions(),
-            )
+    with (
+        SdeDatabase.open(source) as database,
+        pytest.raises(ValueError, match="source database"),
+    ):
+        database.generate_models(
+            output=tmp_path,
+            formats=("msgspec",),
+            overwrite=True,
+            exercise=ModelExerciseOptions(),
+        )
     assert source.read_bytes() == original
     assert not (tmp_path / "eve_sde_msgspec").exists()
 
