@@ -551,9 +551,7 @@ the resolved setting explicitly:
 from pfmsoft.eve_sd.settings import get_settings, initialize_settings
 
 settings = initialize_settings(get_settings())
-with SdeDatabase.init(
-    settings.sde_database_file, tenant=settings.default_tenant
-) as db:
+with SdeDatabase.init(settings.sde_database_file, tenant=settings.default_tenant) as db:
     print(db.path)
 ```
 
