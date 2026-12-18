@@ -9,17 +9,10 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
     "httpx2>=2.5.0",
-    "jinja2>=3.1.6",
-    "mdformat>=1.0.0",
-    "mdformat-gfm>=1.0.0",
-    "more-itertools>=11.1.0",
-    "msgspec[yaml]>=0.22.0",
-    "pfmsoft-eve-snippets>=0.1.8",
+    "msgspec>=0.22.0",
     "python-dotenv>=1.2.4",
-    "pyyaml>=6.0.3",
     "ruff>=0.15.21",
     "typer>=0.26.8",
-    "whenever>=0.10.2",
 ]
 
 [project.scripts]
@@ -72,8 +65,3 @@ docstring-code-line-length = 88
 
 [tool.uv]
 exclude-newer = "1 week"
-
-
-# Don't wait for internal package updates.
-[tool.uv.exclude-newer-package]
-pfmsoft-eve-snippets = false

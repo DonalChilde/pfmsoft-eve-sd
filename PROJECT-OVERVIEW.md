@@ -253,16 +253,10 @@ Important directly evidenced runtime dependencies include:
 - `python-dotenv` for application-directory resolution from local dotenv
   files.
 - `Ruff` for linting/formatting the project and formatting generated Python.
-- `Jinja`, `whenever`, and `more-itertools` are declared runtime dependencies,
-  though the reviewed main package paths do not directly import them.
-- `mdformat`, `mdformat-gfm`, `PyYAML`, and `pfmsoft-eve-snippets` are also
-  declared runtime dependencies; their runtime role is not evident in the
-  current `src/pfmsoft/eve_sd` imports.
 
 Development dependencies are `pytest`, `pytest-cov`, and `ruff`. Packaging uses
 `uv_build`. The project uses `uv` lockfile-based workflows and configures
-`exclude-newer = "1 week"` with an exception that permits current
-`pfmsoft-eve-snippets` updates.
+`exclude-newer = "1 week"`.
 
 ## Project-Specific Commands
 

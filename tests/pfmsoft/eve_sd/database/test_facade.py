@@ -3,6 +3,7 @@
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from importlib.resources import files
 from pathlib import Path
 
@@ -97,7 +98,7 @@ def test_open_rejects_tenant_mismatch(tmp_path: Path) -> None:
 def test_open_rejects_unsupported_database_version(tmp_path: Path) -> None:
     """Opening an unknown database format raises a format error."""
     path = tmp_path / "unknown.db"
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection:
         connection.execute("PRAGMA user_version = 999")
 
     with pytest.raises(DatabaseFormatError):
@@ -107,7 +108,7 @@ def test_open_rejects_unsupported_database_version(tmp_path: Path) -> None:
 def test_open_rejects_previous_rewrite_format(tmp_path: Path) -> None:
     """Databases created before the dataset hash removal must be rebuilt."""
     path = tmp_path / "previous.db"
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection:
         connection.execute("PRAGMA user_version = 1")
 
     with pytest.raises(DatabaseFormatError, match="Unsupported database format"):

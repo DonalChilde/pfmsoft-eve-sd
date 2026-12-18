@@ -38,8 +38,12 @@ _Overview of the changes_
 
 - Removed direct Pydantic and pydantic-settings dependencies in favor of
   python-dotenv and msgspec-based settings validation.
+- Removed unused runtime dependencies and the unused msgspec YAML extra.
 
 ### Fixed
+
+- File-store rollback and retained-release sync now reject corrupted assets
+  before making the release current.
 
 ### Security
 
