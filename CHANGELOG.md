@@ -39,25 +39,6 @@ _Overview of the changes_
 - Added `create_sde_client()`, `open_sde_database()`, and
   `init_sde_database()` for constructing managed eve-sd resources from resolved
   `EveSDSettings`.
-
-### Changed
-
-### Deprecated
-
-### Removed
-
-### Fixed
-
-### Security
-
-## [v0.6.0](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.5.0...v0.6.0) _RELEASE_DATE_ISO_
-
-### Whats Changed in v0.6.0
-
-_Overview of the changes_
-
-### Added
-
 - Added a commented application `config.toml` with a default tenant and
   validated standalone logging level.
 - Added standalone `--application-directory PATH` and `--version` options.
@@ -85,6 +66,35 @@ _Overview of the changes_
 - File-store rollback and retained-release sync now reject corrupted assets
   before making the release current, and new sync releases verify reused data
   and schema assets before publication.
+
+### Security
+
+## [v0.6.0](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.5.0...v0.6.0) 2026-12-07
+
+### Whats Changed in v0.6.0
+
+Introduced a file-backed store, offline sync, and model generation.
+
+### Added
+
+- Added a file-backed store for tenant-bound release snapshots, with CLI and
+  Python APIs for synchronization, inspection, rollback, and verification.
+- Added model and converter generation from stored schemas, with optional
+  exercising against stored records.
+- Added seeded database creation and offline sync from complete downloaded
+  releases for both storage backends.
+
+### Changed
+
+- Aligned database and file-store lifecycle and synchronization commands.
+
+### Deprecated
+
+### Removed
+
+- Removed `db import`; use `db sync --from` for offline synchronization.
+
+### Fixed
 
 ### Security
 
