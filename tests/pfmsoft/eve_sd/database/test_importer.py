@@ -1,6 +1,7 @@
 """Tests for validating and importing complete downloaded releases."""
 
 import json
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import msgspec
@@ -32,8 +33,8 @@ def _write_release(
     *,
     release_id: str,
     release_date: str,
-    records: list[dict[str, object]],
-    schema: dict[str, object] | None = None,
+    records: Sequence[Mapping[str, object]],
+    schema: Mapping[str, object] | None = None,
     version: str = "v1",
     dataset: str = "types",
 ) -> Path:
@@ -248,7 +249,8 @@ def test_compatible_schema_change_reuses_dataset_content(tmp_path: Path) -> None
     updated_schema = {
         **INTEGER_SCHEMA,
         "properties": {
-            **INTEGER_SCHEMA["properties"],
+            "id": {"type": "integer"},
+            "published": {"type": "boolean"},
             "optionalName": {"type": "string"},
         },
     }

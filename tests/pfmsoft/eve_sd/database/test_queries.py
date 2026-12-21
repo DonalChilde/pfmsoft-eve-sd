@@ -1,7 +1,7 @@
 """Tests for release-aware database queries and rollback."""
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_type
@@ -40,7 +40,9 @@ def _write_release(
     *,
     release_id: str,
     release_date: str,
-    tables: dict[str, tuple[str, dict[str, object], list[dict[str, object]]]],
+    tables: Mapping[
+        str, tuple[str, Mapping[str, object], Sequence[Mapping[str, object]]]
+    ],
 ) -> Path:
     """Write a small complete release containing typed-key datasets."""
     release_dir = root / release_id
@@ -81,8 +83,8 @@ def _write_release(
 def _release_tables(
     *,
     types_version: str,
-    types_records: list[dict[str, object]],
-) -> dict[str, tuple[str, dict[str, object], list[dict[str, object]]]]:
+    types_records: Sequence[Mapping[str, object]],
+) -> dict[str, tuple[str, Mapping[str, object], Sequence[Mapping[str, object]]]]:
     """Return shared dataset fixtures with a selectable type data version."""
     return {
         "types": (types_version, INTEGER_SCHEMA, types_records),
@@ -430,10 +432,11 @@ def test_record_queries_filter_before_pagination(tmp_path: Path, key_type: str) 
                 )
                 == expected[1:2]
             )
-        with pytest.raises(ValueError, match="published"):
-            database.get_records("items", published=1)  # type: ignore[arg-type]
-        with pytest.raises(ValueError, match="published"):
-            database.get_paged_records("items", published="true")  # type: ignore[arg-type]
+        for invalid_published in json.loads('[1, "true"]'):
+            with pytest.raises(ValueError, match="published"):
+                database.get_records("items", published=invalid_published)
+            with pytest.raises(ValueError, match="published"):
+                database.get_paged_records("items", published=invalid_published)
 
 
 @pytest.mark.parametrize("published", [True, False])

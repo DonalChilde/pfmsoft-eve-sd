@@ -165,11 +165,12 @@ def test_exercise_is_opt_in(
     assert result.exercise_report_path is None
 
 
-@pytest.mark.parametrize("repeats", [0, -1, True, 1.5])
-def test_invalid_repeats_are_rejected(repeats: object) -> None:
+@pytest.mark.parametrize("repeats_json", ["0", "-1", "true", "1.5"])
+def test_invalid_repeats_are_rejected(repeats_json: str) -> None:
     """Invalid repeat counts cannot silently produce an empty successful run."""
+    repeats = json.loads(repeats_json)
     with pytest.raises(ValueError, match="positive integer"):
-        ModelExerciseOptions(repeats=repeats)  # pyright: ignore[reportArgumentType]
+        ModelExerciseOptions(repeats=repeats)
 
 
 def test_exercise_report_preflight_preserves_outputs(
@@ -742,12 +743,14 @@ def test_converter_validates_generated_contract() -> None:
         id: int
 
     def typed(record: dict[str, object]) -> TypedRecord:
-        return TypedRecord(id=int(record["id"]))  # pyright: ignore[reportArgumentType]
+        record_id = record["id"]
+        assert isinstance(record_id, int)
+        return TypedRecord(id=record_id)
 
     module = ModuleType("converter")
-    module.typed = typed
-    module.unannotated = lambda record: record
-    module.msgspec = typed
+    module.__dict__["typed"] = typed
+    module.__dict__["unannotated"] = lambda record: record
+    module.__dict__["msgspec"] = typed
 
     converter, root, missing = _converter(module, "typed", "typeddict")
     assert converter({"id": 1}) == {"id": 1}
@@ -761,8 +764,9 @@ def test_converter_validates_generated_contract() -> None:
     with pytest.raises(ValueError, match="wrong model representation"):
         _converter(module, "msgspec", "msgspec")
 
-    module.msgspec_record = Mock(return_value=DataRecord(1))
-    module.msgspec_record.__annotations__ = {"return": DataRecord}
+    msgspec_record = Mock(return_value=DataRecord(1))
+    msgspec_record.__annotations__ = {"return": DataRecord}
+    module.__dict__["msgspec_record"] = msgspec_record
     converted, root, missing = _converter(module, "msgspec_record", "msgspec")
     assert converted({"id": 1}) == DataRecord(1)
     assert root is DataRecord
