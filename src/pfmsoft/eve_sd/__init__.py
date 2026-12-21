@@ -37,6 +37,11 @@ from pfmsoft.eve_sd.errors import (
     SdeError,
     TenantMismatchError,
 )
+from pfmsoft.eve_sd.factories import (
+    create_sde_client,
+    init_sde_database,
+    open_sde_database,
+)
 from pfmsoft.eve_sd.file_store import SdeFileStore
 from pfmsoft.eve_sd.metadata import parse_record_schema, parse_release_manifest
 from pfmsoft.eve_sd.model_generation import (
@@ -114,6 +119,9 @@ __all__ = [
     "SdeFileStore",
     "TenantMismatchError",
     "TenantSummary",
+    "create_sde_client",
+    "init_sde_database",
+    "open_sde_database",
     "parse_record_schema",
     "parse_release_manifest",
 ]

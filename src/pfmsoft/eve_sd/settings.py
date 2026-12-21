@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import quote
 from uuid import NAMESPACE_DNS, uuid5
 
 import msgspec
@@ -282,6 +283,7 @@ def _create_runtime_settings(
     application_directory: Path, config: ApplicationConfig
 ) -> EveSDSettings:
     """Build runtime settings from a validated directory and config."""
+    release_url = f"{SERVICE_ROOT_URL}{quote(config.default_tenant, safe='')}/"
     return EveSDSettings(
         application_directory=application_directory,
         sde_database_file=application_directory / "sde_db.sqlite",
@@ -289,6 +291,6 @@ def _create_runtime_settings(
         default_tenant=config.default_tenant,
         log_level=config.log_level,
         sde_service_root_url=SERVICE_ROOT_URL,
-        sde_release_url=RELEASE_URL,
-        sde_latest_release_manifest_url=LATEST_RELEASE_URL,
+        sde_release_url=release_url,
+        sde_latest_release_manifest_url=f"{release_url}{LATEST}/",
     )

@@ -549,11 +549,42 @@ the resolved setting explicitly:
 
 ```python
 from pfmsoft.eve_sd.settings import get_settings, initialize_settings
+from pfmsoft.eve_sd import init_sde_database
 
 settings = initialize_settings(get_settings())
-with SdeDatabase.init(settings.sde_database_file, tenant=settings.default_tenant) as db:
+with init_sde_database(settings) as db:
     print(db.path)
 ```
+
+The settings-driven factories map a resolved snapshot to the existing
+constructors:
+
+```python
+from pfmsoft.eve_sd import (
+    create_sde_client,
+    init_sde_database,
+    open_sde_database,
+)
+from pfmsoft.eve_sd.settings import get_settings, initialize_settings
+
+settings = initialize_settings(get_settings())
+
+with create_sde_client(settings) as client:
+    print(client.tenant)
+
+with open_sde_database(settings) as db:
+    print(db.path)
+
+with init_sde_database(settings) as db:
+    print(db.path)
+```
+
+`create_sde_client()` does not make a network request or download data.
+`open_sde_database()` requires an existing database and validates the configured
+tenant; it never creates a missing file. `init_sde_database()` creates an empty
+database and refuses to overwrite an existing path. The factories do not call
+`initialize_settings()` or configure logging. Seeded database creation remains
+available only through `SdeDatabase.create(...)`.
 
 `get_settings()` and `initialize_settings()` are optional for callers supplying
 their own database paths. They should not be replaced by assumptions about the

@@ -23,6 +23,9 @@ _Overview of the changes_
 - Added standalone `--application-directory PATH` and `--version` options.
 - Added application-managed database support to all `eve-sd db` commands when
   `--db` is omitted, while preserving explicit user-provided database paths.
+- Added `create_sde_client()`, `open_sde_database()`, and
+  `init_sde_database()` for constructing managed eve-sd resources from resolved
+  `EveSDSettings`.
 
 ### Changed
 
