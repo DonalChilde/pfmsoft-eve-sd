@@ -99,6 +99,24 @@ def test_get_settings_preserves_existing_config(tmp_path: Path) -> None:
     assert config_path.read_text(encoding="utf-8") == config_content
 
 
+def test_get_settings_derives_service_urls_for_configured_tenant(
+    tmp_path: Path,
+) -> None:
+    """Resolve tenant-derived service URLs from the loaded configuration."""
+    (tmp_path / "config.toml").write_text(
+        'default_tenant = "test tenant"\nlog_level = "INFO"\n',
+        encoding="utf-8",
+    )
+
+    settings = get_settings(tmp_path)
+
+    assert settings.default_tenant == "test tenant"
+    assert settings.sde_release_url == "https://sde.evetech.net/test%20tenant/"
+    assert settings.sde_latest_release_manifest_url == (
+        "https://sde.evetech.net/test%20tenant/latest/"
+    )
+
+
 def test_get_settings_loads_application_directory_from_dotenv(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
