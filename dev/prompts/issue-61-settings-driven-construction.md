@@ -49,14 +49,13 @@ custom tenants and paths.
 Add and export:
 
 ```python
-def create_sde_client(settings: EveSDSettings) -> SdeClient:
-    ...
+def create_sde_client(settings: EveSDSettings) -> SdeClient: ...
 
-def open_sde_database(settings: EveSDSettings) -> SdeDatabase:
-    ...
 
-def init_sde_database(settings: EveSDSettings) -> SdeDatabase:
-    ...
+def open_sde_database(settings: EveSDSettings) -> SdeDatabase: ...
+
+
+def init_sde_database(settings: EveSDSettings) -> SdeDatabase: ...
 ```
 
 Recommended mappings:
