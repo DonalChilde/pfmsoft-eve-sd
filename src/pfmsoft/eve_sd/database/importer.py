@@ -776,7 +776,9 @@ def _insert_dataset_content(
             dataset.record_count,
         ),
     )
-    return int(cursor.lastrowid)
+    if cursor.lastrowid is None:
+        raise DatabaseError("SQLite did not return the inserted dataset content ID.")
+    return cursor.lastrowid
 
 
 def _copy_staged_records(

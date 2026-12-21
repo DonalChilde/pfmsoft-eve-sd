@@ -479,8 +479,7 @@ def _verify_file_store_record(
     expected = dict if format_name == "typeddict" else root
     if type(record) is not expected:
         raise _VerificationError("Converted root has the wrong model type.", key=key)
-    record_object = cast(object, record)
-    if not _same_value(original, _normalize(record_object, missing=missing)):
+    if not _same_value(original, _normalize(record, missing=missing)):
         raise _VerificationError("Converted record changed values or types.", key=key)
 
 
