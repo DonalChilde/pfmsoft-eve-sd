@@ -1,6 +1,7 @@
 """Tests for retained release history purging."""
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -35,7 +36,7 @@ def _write_release(
     release_id: str,
     release_date: str,
     version: str,
-    schema: dict[str, object],
+    schema: Mapping[str, object],
 ) -> Path:
     """Create one small release directory."""
     release_dir = root / release_id

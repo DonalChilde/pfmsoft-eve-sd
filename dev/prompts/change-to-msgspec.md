@@ -2,10 +2,10 @@
 
 ## Goals and scope
 
-- Replace Pydantic usage for metadata and reports with msgspec. Keep
-  `pydantic-settings` for configuration loading; evaluating its replacement
-  and removing Pydantic entirely are separate work. Retain `pydantic` as a
-  direct dependency if needed by the remaining configuration code.
+- Replace Pydantic usage for metadata and reports with msgspec. Settings
+  migration is separate work tracked in
+  [`replace-pydantic-settings.md`](replace-pydantic-settings.md), which uses
+  python-dotenv and msgspec and removes direct Pydantic dependencies.
 - Replace project-owned direct PyYAML calls and YAML I/O through
   `pfmsoft.eve_snippets.yaml_io` with msgspec where behavior can be preserved.
   This does not require changing `pfmsoft-eve-snippets` itself.
@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | Metadata | msgspec validates extracted directory/ZIP metadata. | [`sde_metadata.py`](../../src/pfmsoft/eve_sd/helpers/sde_metadata.py); both source variants and ZIP paths. |
 | Reports | msgspec validates/serializes nested dataclasses as JSON strings, including optional indentation. | [`performance/models.py`](../../src/pfmsoft/eve_sd/performance/models.py), [`schema_inspection/models.py`](../../src/pfmsoft/eve_sd/schema_inspection/models.py), and report CLI consumers. |
-| Settings | `pydantic-settings` loads the application directory, environment, `.env`, and `.env.dev`; `get_settings` normalizes paths and creates directories. | Keep [`settings.py`](../../src/pfmsoft/eve_sd/settings.py) and its configuration behavior unchanged. |
+| Settings | Settings loading is migration work tracked separately in [`replace-pydantic-settings.md`](replace-pydantic-settings.md). | Keep serialization/report migration focused on non-settings code and follow the separate settings contract. |
 | YAML I/O | Application YAML input and output use msgspec. Output warns on stderr when binary values, sets or tuples change type. | Browse and development fixture output; standalone scripts are separate. |
 | JSON/JSONL | `eve_snippets.json_io` handles raw JSON and JSONL, exports, and some reports. | Migrate only where useful and compatible; preserve line-by-line JSONL processing and existing contracts. |
 | SQLite records | [`db/models.py`](../../src/pfmsoft/eve_sd/db/models.py) supports JSON and MessagePack for int- and str-keyed records. `DatabaseSettings` records one format for the database. | [`db/load_datasets.py`](../../src/pfmsoft/eve_sd/db/load_datasets.py), [`db/helpers.py`](../../src/pfmsoft/eve_sd/db/helpers.py), [`db/query.py`](../../src/pfmsoft/eve_sd/db/query.py), and DB create/browse commands. |
@@ -98,8 +98,9 @@ public API assessment.
   assume it is identical to Pydantic. Preserve `serialize(indent=...)` return
   type and report JSON shape, and ensure existing report JSON remains readable.
   Decide and document any deliberate error-type or validation changes.
-- Leave settings loading and its dependencies in place. Assess alternatives to
-  `pydantic-settings` in a separate issue, not as part of this migration.
+- Leave settings details to
+  [`replace-pydantic-settings.md`](replace-pydantic-settings.md). Do not
+  reintroduce Pydantic while completing the remaining serialization work.
 
 ### SQLite format and existing databases
 
@@ -171,8 +172,8 @@ corrupt formats.
    types; update format dispatch on every write and read path, defaults,
    metadata, error handling, and legacy database handling according to the
    agreed policy. Enforce the allowed source/format combinations.
-6. **Dependencies and documentation.** Retain `pydantic-settings` and any
-   direct Pydantic dependency still needed for settings. Remove direct PyYAML
+6. **Dependencies and documentation.** Do not re-add Pydantic dependencies;
+   follow the separate settings migration contract. Remove direct PyYAML
    only after project-owned uses are addressed; keep any independently needed
    dependencies. Update `pyproject.toml` and `uv.lock`
    using `uv`, then update CLI help, README, packaged docs and changelog for

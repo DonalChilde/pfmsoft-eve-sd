@@ -292,10 +292,10 @@ def _converter(
     """Resolve a generated converter and validate its declared representation."""
     candidate: object = getattr(module, dataset, None)
     if not callable(candidate):
-        raise ValueError(f"Missing generated converter for {dataset!r}.")
+        raise TypeError(f"Missing generated converter for {dataset!r}.")
     root: object = get_type_hints(candidate).get("return")
     if not isinstance(root, type):
-        raise ValueError(f"Converter {dataset!r} has no model return annotation.")
+        raise TypeError(f"Converter {dataset!r} has no model return annotation.")
     if format_name == "typeddict":
         valid = is_typeddict(root)
     elif format_name == "dataclass":
@@ -479,8 +479,7 @@ def _verify_file_store_record(
     expected = dict if format_name == "typeddict" else root
     if type(record) is not expected:
         raise _VerificationError("Converted root has the wrong model type.", key=key)
-    record_object = cast(object, record)
-    if not _same_value(original, _normalize(record_object, missing=missing)):
+    if not _same_value(original, _normalize(record, missing=missing)):
         raise _VerificationError("Converted record changed values or types.", key=key)
 
 

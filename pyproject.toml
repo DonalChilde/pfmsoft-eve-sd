@@ -1,6 +1,6 @@
 [project]
 name = "pfmsoft-eve-sd"
-version = "0.6.0"
+version = "0.6.1"
 description = "A CLI and API for Eve Online Static Data downloading and use."
 readme = "README.md"
 authors = [{ name = "Chad Lowe", email = "pfmsoft.dev@gmail.com" }]
@@ -9,18 +9,10 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
     "httpx2>=2.5.0",
-    "jinja2>=3.1.6",
-    "mdformat>=1.0.0",
-    "mdformat-gfm>=1.0.0",
-    "more-itertools>=11.1.0",
-    "msgspec[yaml]>=0.22.0",
-    "pfmsoft-eve-snippets>=0.1.8",
-    "pydantic>=2.14.4",
-    "pydantic-settings>=2.16.3",
-    "pyyaml>=6.0.3",
+    "msgspec>=0.22.0",
+    "python-dotenv>=1.2.4",
     "ruff>=0.15.21",
     "typer>=0.26.8",
-    "whenever>=0.10.2",
 ]
 
 [project.scripts]
@@ -44,7 +36,7 @@ Source = "https://github.com/DonalChilde/pfmsoft-eve-sd"
 # Dev dependencies
 # https://docs.astral.sh/uv/concepts/projects/dependencies/#development-dependencies
 # https://docs.astral.sh/uv/concepts/projects/dependencies/#dependency-groups
-dev = ["pytest>=9.1.1", "pytest-cov>=7.1.0", "ruff>=0.15.21"]
+dev = ["pytest>=9.1.1", "pytest-cov>=7.1.0", "ruff>=0.15.21", "ty>=1.4.0"]
 
 
 [tool.pytest.ini_options]
@@ -61,10 +53,7 @@ parallel = true
 # omit = [""]
 
 [tool.ruff.lint]
-select = ["B", "UP", "D", "DOC", "FIX", "I", "F401"]
-# non-imperative-mood (D401)
-ignore = ["D401", "D101"]
-# extend-select = ["I"]
+extend-select = ["D"]
 
 
 [tool.ruff.lint.pydocstyle]
@@ -76,8 +65,3 @@ docstring-code-line-length = 88
 
 [tool.uv]
 exclude-newer = "1 week"
-
-
-# Don't wait for internal package updates.
-[tool.uv.exclude-newer-package]
-pfmsoft-eve-snippets = false

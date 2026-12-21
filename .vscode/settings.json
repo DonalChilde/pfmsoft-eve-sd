@@ -1,5 +1,4 @@
 {
-  // "python.defaultInterpreterPath": ".venv/bin/python",
   "editor.formatOnSave": true,
   "python.autoComplete.extraPaths": [
     "./src"
@@ -19,7 +18,7 @@
   },
   "github.copilot.chat.commitMessageGeneration.instructions": [
     {
-      "file": "commit-message-instructions.md"
+      "file": "COMMIT.md"
     }
   ],
   "[python]": {
@@ -32,14 +31,10 @@
       "source.organizeImports.ruff": "always"
     }
   },
-  "insertDateString.format": "iso",
+  
   "python.analysis.extraPaths": [
     "./src"
   ],
-  "liveServer.settings.port": 5501,
-  "esbonio.server.enabled": true,
-  "esbonio.sphinx.confDir": "${workspaceFolder}/docs/source",
-  "esbonio.sphinx.buildDir": "${workspaceFolder}/docs/build",
   "editor.quickSuggestions": {
     "comments": "on"
   },

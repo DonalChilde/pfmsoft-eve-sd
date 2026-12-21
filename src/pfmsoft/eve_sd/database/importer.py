@@ -776,7 +776,9 @@ def _insert_dataset_content(
             dataset.record_count,
         ),
     )
-    return int(cursor.lastrowid)
+    if cursor.lastrowid is None:
+        raise DatabaseError("SQLite did not return the inserted dataset content ID.")
+    return cursor.lastrowid
 
 
 def _copy_staged_records(
@@ -939,4 +941,4 @@ def _format_release_date(value: datetime) -> str:
 
 def _parse_stored_date(value: str) -> datetime:
     """Parse a database release timestamp as normalized UTC."""
-    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
+    return datetime.fromisoformat(value).astimezone(UTC)

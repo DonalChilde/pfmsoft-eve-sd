@@ -26,10 +26,21 @@ def isolate_cli_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     """Prevent standalone CLI setup from touching user configuration."""
     from pfmsoft.eve_sd.settings import EveSDSettings
 
-    settings = EveSDSettings(tmp_path, tmp_path / "logs")
-    monkeypatch.setattr("pfmsoft.eve_sd.cli.main_typer.get_settings", lambda: settings)
+    settings = EveSDSettings(
+        application_directory=tmp_path,
+        sde_database_file=tmp_path / "sde_db.sqlite",
+        logging_directory=tmp_path / "logs",
+    )
     monkeypatch.setattr(
-        "pfmsoft.eve_sd.cli.main_typer.setup_logging", lambda *, log_dir: None
+        "pfmsoft.eve_sd.cli.main_typer.get_settings",
+        lambda *, application_directory=None: settings,
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.main_typer.initialize_settings", lambda value: value
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.main_typer.setup_logging",
+        lambda *, log_dir, log_level: None,
     )
 
 
@@ -73,6 +84,44 @@ def test_init_and_offline_sync_and_freshness(
         result = runner.invoke(app, arguments)
         assert result.exit_code == 0, result.output
         assert json.loads(result.stdout)
+
+
+def test_init_and_create_use_configured_default_tenant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """File-store creation uses host settings when --tenant is omitted."""
+    from pfmsoft.eve_sd.settings import EveSDSettings
+
+    settings = EveSDSettings(
+        application_directory=tmp_path,
+        sde_database_file=tmp_path / "sde_db.sqlite",
+        logging_directory=tmp_path / "logs",
+        default_tenant="configured",
+    )
+    monkeypatch.setattr(
+        "pfmsoft.eve_sd.cli.main_typer.get_settings",
+        lambda *, application_directory=None: settings,
+    )
+    release = _release(tmp_path)
+
+    initialized = runner.invoke(
+        app, ["store", "init", "--store", str(tmp_path / "empty")]
+    )
+    created = runner.invoke(
+        app,
+        [
+            "store",
+            "create",
+            "--store",
+            str(tmp_path / "seeded"),
+            "--from",
+            str(release),
+        ],
+    )
+
+    assert initialized.exit_code == created.exit_code == 0
+    assert json.loads(initialized.stdout)["tenant"] == "configured"
+    assert json.loads(created.stdout)["tenant"] == "configured"
 
 
 def test_store_rollback_returns_previous_and_current_ids(tmp_path: Path) -> None:

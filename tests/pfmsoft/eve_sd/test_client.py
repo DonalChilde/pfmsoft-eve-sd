@@ -354,9 +354,8 @@ def test_failed_download_removes_staging_directory(tmp_path: Path) -> None:
             return Response(200, content=b'{"typeID": 1}\n')
         return Response(503, text="temporarily unavailable")
 
-    with _client(handler, max_concurrency=1) as sde:
-        with pytest.raises(DownloadError):
-            sde.download_release(tmp_path)
+    with _client(handler, max_concurrency=1) as sde, pytest.raises(DownloadError):
+        sde.download_release(tmp_path)
 
     assert not (tmp_path / "release-1").exists()
     assert list(tmp_path.iterdir()) == []
@@ -494,11 +493,10 @@ def test_invalid_listing_responses_raise_remote_error(
     def handler(request: Request) -> Response:
         return Response(200, json=payload)
 
-    with _client(handler) as sde:
-        with pytest.raises(RemoteError) as error:
-            if path == "/":
-                sde.list_tenants()
-            else:
-                sde.list_releases()
+    with _client(handler) as sde, pytest.raises(RemoteError) as error:
+        if path == "/":
+            sde.list_tenants()
+        else:
+            sde.list_releases()
 
     assert message in str(error.value)
