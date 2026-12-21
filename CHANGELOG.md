@@ -10,9 +10,49 @@
 
 <!-- changelog-begin -->
 
-## [Unreleased](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/0.0.0...dev) _RELEASE_DATE_ISO_
+## [Unreleased](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.1...dev) _RELEASE_DATE_ISO_
 
 ### Whats Changed in UNRELEASED
+
+_Overview of the changes_
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
+## [v0.6.1](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.0...v0.6.1) 2026-12-21
+
+### Whats Changed in v0.6.1
+
+_Overview of the changes_
+
+### Added
+
+- Added `create_sde_client()`, `open_sde_database()`, and
+  `init_sde_database()` for constructing managed eve-sd resources from resolved
+  `EveSDSettings`.
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
+## [v0.6.0](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.5.0...v0.6.0) _RELEASE_DATE_ISO_
+
+### Whats Changed in v0.6.0
 
 _Overview of the changes_
 
@@ -23,9 +63,6 @@ _Overview of the changes_
 - Added standalone `--application-directory PATH` and `--version` options.
 - Added application-managed database support to all `eve-sd db` commands when
   `--db` is omitted, while preserving explicit user-provided database paths.
-- Added `create_sde_client()`, `open_sde_database()`, and
-  `init_sde_database()` for constructing managed eve-sd resources from resolved
-  `EveSDSettings`.
 
 ### Changed
 
