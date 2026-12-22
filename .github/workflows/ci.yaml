@@ -41,5 +41,8 @@ jobs:
           _TYPER_FORCE_DISABLE_TERMINAL: "1"
         run: uv run pytest
 
+      - name: Build documentation
+        run: uv run --no-sync zensical build --clean --strict
+
       - name: Build distributions
         run: uv build

@@ -254,3 +254,104 @@ cross-project effectiveness result from this one project.
   the evidence log, measurable outcomes, a provenance-aware comparison with
   Eve Auth Manager or a recorded blocker, and actionable conclusions without
   overstating what was established.
+
+## Implementation and evaluation record
+
+Evaluated on 2026-12-22 against project version 0.6.1 and installed Zensical
+0.1.6. The skill was loaded from the project at revision
+`95aa2622561cf98d59e467b896f5635665fd2eaa`; no other writing skill was used.
+The [starter site](../../zensical.toml) had no project-specific navigation
+before this work. The README contained useful material, but was not a
+substitute for a usable site.
+
+### Coverage and verification
+
+| Scope | Canonical documentation | Implementation and test evidence |
+| --- | --- | --- |
+| Install, backend choice, first result | [Get started](../../docs/getting-started.md) | [CLI entry point](../../src/pfmsoft/eve_sd/cli/main_typer.py); [database CLI tests](../../tests/pfmsoft/eve_sd/cli/test_db.py); [store CLI tests](../../tests/pfmsoft/eve_sd/cli/test_store_cli.py) |
+| Remote discovery, download, offline sync, freshness | [Download and sync](../../docs/releases.md); [CLI reference](../../docs/cli.md) | [Client](../../src/pfmsoft/eve_sd/client.py); [storage CLI](../../src/pfmsoft/eve_sd/cli/storage.py); [client tests](../../tests/pfmsoft/eve_sd/test_client.py) |
+| SQLite and file-store access, history, configuration, recovery | [Queries](../../docs/storage.md); [operations](../../docs/operations.md); [API](../../docs/api.md); [troubleshooting](../../docs/troubleshooting.md) | [Database facade](../../src/pfmsoft/eve_sd/database/facade.py); [file store](../../src/pfmsoft/eve_sd/file_store/store.py); [settings](../../src/pfmsoft/eve_sd/settings.py); [history tests](../../tests/pfmsoft/eve_sd/database/test_history.py) |
+| Model generation and exercise | [Models](../../docs/models.md) | [Generator](../../src/pfmsoft/eve_sd/model_generation/generator.py); [exercise tests](../../tests/pfmsoft/eve_sd/model_generation/test_exercise.py) |
+| CLI and Python reference, settings-driven construction, embedding | [CLI reference](../../docs/cli.md); [API](../../docs/api.md) | [CLI composition](../../src/pfmsoft/eve_sd/cli/__init__.py); [package exports](../../src/pfmsoft/eve_sd/__init__.py); [factory tests](../../tests/pfmsoft/eve_sd/test_factories.py) |
+| Build and contribution | [Troubleshooting](../../docs/troubleshooting.md#build-the-documentation) | [CI](../../.github/workflows/ci.yaml); installed Zensical `build --help` |
+
+The CLI reference names all 29 registered leaf commands: 1 download, 3 remote,
+14 database, and 11 store commands. All 49 package-root exports are named in
+the API or model guides, grouped where appropriate. These are inventory checks,
+not proof that every option or behavior has been independently exercised.
+Command-level help remains the option reference.
+
+A clean strict build of a fresh isolated copy succeeded without warnings.
+The rendered site had 410 checked internal links and anchors and zero broken
+links; the starter Markdown page was excluded from output and search.
+The four checked external links (Zensical getting started and build, the EVE
+SDE service documentation, and uv) returned HTTP 200. Desktop navigation and
+search for `offline` were inspected in a browser; the getting-started page
+was also inspected at a narrow viewport without page-level horizontal overflow.
+
+Nine Python blocks parsed successfully. Five complete Python blocks and one
+context-dependent converter fragment ran against isolated settings and a
+synthetic local release, including model generation and exercise. The two
+remote-dependent Python examples and the illustrative `TypeRecord` fragment
+were not executed. Adapted offline CLI examples for both backends and Python
+resource ownership ran with client creation mocked to fail if attempted.
+Fourteen focused existing tests passed for offline sync, factories, rollback,
+retention preview, and model exercise. Real downloads, installations,
+destructive retention, and deployment were not exercised. Time and rework were
+not measured.
+
+Two discrepancies found during the documentation work were subsequently
+fixed: `db records --help` now describes the output pairs, and
+`SdeFileStore.generate_models` annotations are available to runtime signature
+inspection. Focused regression tests cover both.
+
+### Fixed journey checks
+
+These start at the site home, not the standalone README. Before implementation,
+all five failed because navigation led only to Zensical starter content.
+Results below do not count unperformed checks as passes.
+
+| Check | Final result and evidence |
+| --- | --- |
+| Installation, backend choice, first result | **Unknown**: home -> [Get started](../../docs/getting-started.md) identifies prerequisites, choices, and results; offline equivalents passed, but installation and a real remote first sync were not run. |
+| Offline source, tenant, freshness and integrity | **Pass**: home -> [Download and sync](../../docs/releases.md) and [troubleshooting](../../docs/troubleshooting.md#offline-source-or-tenant-mismatch); offline CLI tests and mocked examples confirmed the local workflows. |
+| Retention or rollback risks and recovery | **Pass**: home -> [Operations and settings](../../docs/operations.md#manage-release-history); focused SQLite preview and both backend rollback tests passed. |
+| Python imports, ownership and example | **Pass**: home -> [Python API](../../docs/api.md); package exports, factory tests, and isolated executed examples support the documented lifecycle. |
+| Build and limitations | **Pass**: home -> [Troubleshooting](../../docs/troubleshooting.md#build-the-documentation); isolated strict build passed and the page distinguishes a workflow from proof of deployment. |
+
+### Skill evidence log
+
+| Guidance | Action and result | Assessment |
+| --- | --- | --- |
+| Discover configuration, source, help, and tests | Checked locked/installed tool versions, actual command help and package exports; found stale README validation wording and the help/annotation discrepancies above. | Useful; source verification prevented carrying a false full-schema-validation claim into the site. |
+| Adapt reader journeys and canonical homes | Moved the existing detailed README material to task-oriented pages, retained a standalone quickstart, and added a command inventory. | Useful; project-specific backend differences determined the page structure. |
+| Validate safely | Built a fresh isolated copy, mocked offline boundaries, checked links/search and used isolated example data. | Useful; the instruction to avoid unapproved installs and deletion also follows project rules. |
+| Compare and report limitations | Recorded unexecuted examples, unverified deployment, and reference provenance below. | Useful; the skill does not itself prescribe a controlled comparative evaluation. |
+
+### Eve Auth Manager comparison
+
+The reference documentation was added in
+[`4290b32044fe18fe3c358febb96cec22dfdc6f82`](https://github.com/DonalChilde/pfmsoft-eve-auth-manager/commit/4290b32044fe18fe3c358febb96cec22dfdc6f82)
+at 07:34 on 2026-12-22; the skill appeared in this repository at
+`95aa2622561cf98d59e467b896f5635665fd2eaa` at 10:01 that day. The
+reference checkout was at `b7a9559be6efa6343792dcff9c41993ff8ce138a`;
+its docs and configuration were clean, and their recorded Git history showed
+no subsequent tracked changes after `4290b32`. This establishes the tracked
+snapshot sequence, not the complete history of how the original prose was
+generated.
+
+| Comparable criterion | Reference | This project |
+| --- | --- | --- |
+| Getting started and prerequisites | **Unknown overall**: [reference quickstart](https://github.com/DonalChilde/pfmsoft-eve-auth-manager/blob/4290b32044fe18fe3c358febb96cec22dfdc6f82/docs/getting-started.md) states prerequisites and a first result; real authorization was not run. | **Unknown overall**: [quickstart](../../docs/getting-started.md) has prerequisites and backend choices; real download not run. |
+| CLI and API discoverability | **Pass for discoverability**: reference [home](https://github.com/DonalChilde/pfmsoft-eve-auth-manager/blob/4290b32044fe18fe3c358febb96cec22dfdc6f82/docs/index.md) links its CLI and API; representative API imports appear in its [public exports](https://github.com/DonalChilde/pfmsoft-eve-auth-manager/blob/b7a9559be6efa6343792dcff9c41993ff8ce138a/src/pfmsoft/eve_auth_manager/__init__.py). Full API accuracy was not audited. | **Pass for discoverability**: [home](../../docs/index.md) links [CLI](../../docs/cli.md) and [API](../../docs/api.md); registered commands and package exports were inventoried. |
+| Configuration and output | **Unknown overall**: [reference configuration](https://github.com/DonalChilde/pfmsoft-eve-auth-manager/blob/4290b32044fe18fe3c358febb96cec22dfdc6f82/docs/configuration.md) explains path precedence and logging, consistent with the inspected [settings source](https://github.com/DonalChilde/pfmsoft-eve-auth-manager/blob/b7a9559be6efa6343792dcff9c41993ff8ce138a/src/pfmsoft/eve_auth_manager/settings.py); output was not independently tested. | **Pass for the checked paths**: [operations](../../docs/operations.md#output-and-settings), factory tests and isolated JSON CLI examples; all output modes were not tested. |
+| Operational risks and recovery | **Unknown overall**: [reference security page](https://github.com/DonalChilde/pfmsoft-eve-auth-manager/blob/4290b32044fe18fe3c358febb96cec22dfdc6f82/docs/security.md) documents token risks and partial failures; its implementation was not independently audited. | **Pass for checked cases**: [history](../../docs/operations.md#manage-release-history) and [troubleshooting](../../docs/troubleshooting.md); preview and rollback tests passed. |
+| Navigation and validation evidence | **Unknown overall**: reference [navigation](https://github.com/DonalChilde/pfmsoft-eve-auth-manager/blob/4290b32044fe18fe3c358febb96cec22dfdc6f82/zensical.toml) and [build instructions](https://github.com/DonalChilde/pfmsoft-eve-auth-manager/blob/4290b32044fe18fe3c358febb96cec22dfdc6f82/docs/troubleshooting.md#contributing-to-documentation) exist; its build and links were not rerun. | **Pass for checked cases**: isolated strict build, 410 rendered links/anchors, search and representative viewport checks above. |
+
+The reference project concerns authorization and secret handling; this one
+concerns data snapshots and model generation. Their audiences, risks, existing
+material, and validation differ, and the skill was derived from the reference
+project's conventions. This is neither an independent benchmark nor a
+controlled no-skill experiment. The skill was useful for organizing discovery,
+safe validation, and explicit limitations; this single comparison does not
+justify a cross-project effectiveness claim or a specific skill change.

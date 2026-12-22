@@ -8,7 +8,7 @@ import tempfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, cast, overload
+from typing import cast, overload
 
 import msgspec
 
@@ -26,6 +26,11 @@ from pfmsoft.eve_sd.errors import (
 )
 from pfmsoft.eve_sd.freshness import compare_manifests
 from pfmsoft.eve_sd.metadata import parse_record_schema, parse_release_manifest
+from pfmsoft.eve_sd.model_generation.models import (
+    ModelExerciseOptions,
+    ModelFormat,
+    ModelGenerationResult,
+)
 from pfmsoft.eve_sd.models import (
     DownloadProgress,
     FreshnessReport,
@@ -36,13 +41,6 @@ from pfmsoft.eve_sd.models import (
     RollbackResult,
 )
 from pfmsoft.eve_sd.storage import local_release, publish_directory
-
-if TYPE_CHECKING:
-    from pfmsoft.eve_sd.model_generation import (
-        ModelExerciseOptions,
-        ModelFormat,
-        ModelGenerationResult,
-    )
 
 FILE_STORE_VERSION = 1
 """On-disk directory format version."""

@@ -348,8 +348,9 @@ def records(
     ] = 0,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """List a page of records as ordered ``[key, record]`` pairs.
+    """List a page of records as ordered key and record pairs.
 
+    Each pair is a two-element JSON array containing the key and record.
     Keys are sorted by SQLite according to their declared integer or string
     type. ``limit`` must be positive and ``offset`` non-negative; both must
     fit in SQLite's signed 64-bit integer range.

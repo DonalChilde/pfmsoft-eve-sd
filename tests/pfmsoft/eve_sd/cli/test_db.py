@@ -767,6 +767,19 @@ def test_json_commands_offer_indent(command: list[str]) -> None:
     assert "--indent" in result.stdout
 
 
+@pytest.mark.parametrize("command", [["db"], ["db", "records"]])
+def test_records_help_describes_record_pairs(command: list[str]) -> None:
+    """Group and command help both explain the records output."""
+    result = runner.invoke(
+        app,
+        [*command, "--help"],
+        env={"COLUMNS": "160", "_TYPER_FORCE_DISABLE_TERMINAL": "1"},
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "ordered key and record pairs" in " ".join(result.stdout.split())
+
+
 def test_rollback_activates_selected_earlier_release(history_path: Path) -> None:
     """Rollback activates an intact prior release and returns its result."""
     result = runner.invoke(

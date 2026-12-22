@@ -1,9 +1,11 @@
 """Tests for the directory-backed SDE store."""
 
+import inspect
 import subprocess
 import sys
 from pathlib import Path
 from shutil import copyfile
+from typing import get_type_hints
 from unittest.mock import Mock
 
 import pytest
@@ -19,6 +21,11 @@ from pfmsoft.eve_sd.errors import (
 from pfmsoft.eve_sd.file_store import SdeFileStore
 from pfmsoft.eve_sd.file_store import store as store_module
 from pfmsoft.eve_sd.metadata import parse_release_manifest
+from pfmsoft.eve_sd.model_generation import (
+    ModelExerciseOptions,
+    ModelFormat,
+    ModelGenerationResult,
+)
 from tests.pfmsoft.eve_sd.database.test_queries import _write_release  # pyright: ignore[reportPrivateUsage]
 
 SCHEMA: dict[str, object] = {
@@ -47,6 +54,17 @@ def test_public_file_store_imports_share_class_in_fresh_interpreter(
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_generate_models_annotations_are_resolvable() -> None:
+    """Runtime introspection resolves the public model-generation signature."""
+    signature = inspect.signature(SdeFileStore.generate_models)
+    hints = get_type_hints(SdeFileStore.generate_models)
+
+    assert signature.parameters["formats"].annotation == tuple[ModelFormat, ...]
+    assert hints["exercise"] == ModelExerciseOptions | None
+    assert signature.return_annotation is ModelGenerationResult
+    assert hints["return"] is ModelGenerationResult
 
 
 @pytest.fixture
