@@ -9,6 +9,10 @@ from pfmsoft.eve_sd.database import SdeDatabase
 from pfmsoft.eve_sd.file_store import SdeFileStore
 from pfmsoft.eve_sd.model_generation import ModelExerciseOptions, ModelFormat
 
+FORMAT_HELP = (
+    "Model format: typeddict, dataclass, or msgspec; repeat for multiple formats."
+)
+
 
 def generate_models(
     source: SdeDatabase | SdeFileStore,

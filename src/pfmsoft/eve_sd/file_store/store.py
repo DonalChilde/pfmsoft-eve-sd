@@ -8,7 +8,7 @@ import tempfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, cast, overload
+from typing import cast, overload
 
 import msgspec
 
@@ -26,6 +26,11 @@ from pfmsoft.eve_sd.errors import (
 )
 from pfmsoft.eve_sd.freshness import compare_manifests
 from pfmsoft.eve_sd.metadata import parse_record_schema, parse_release_manifest
+from pfmsoft.eve_sd.model_generation.models import (
+    ModelExerciseOptions,
+    ModelFormat,
+    ModelGenerationResult,
+)
 from pfmsoft.eve_sd.models import (
     DownloadProgress,
     FreshnessReport,
@@ -36,13 +41,6 @@ from pfmsoft.eve_sd.models import (
     RollbackResult,
 )
 from pfmsoft.eve_sd.storage import local_release, publish_directory
-
-if TYPE_CHECKING:
-    from pfmsoft.eve_sd.model_generation import (
-        ModelExerciseOptions,
-        ModelFormat,
-        ModelGenerationResult,
-    )
 
 FILE_STORE_VERSION = 1
 """On-disk directory format version."""
@@ -538,7 +536,18 @@ class SdeFileStore:
         release: str | None = None,
         converter: Callable[[dict[str, object]], T] | None = None,
     ) -> Iterator[dict[str, object] | T]:
-        """Yield one decoded JSON object or converted object at a time."""
+        """Yield decoded or converted records in file order.
+
+        The iterator owns its file handle; exhaust or close it when finished.
+        Converter `TypeError`, `ValueError`, and `OSError` exceptions are
+        wrapped in `FileStoreIntegrityError`, retaining the original cause.
+        A converter `StopIteration` becomes a `RuntimeError` with the original
+        exception as its cause. Other converter exceptions propagate unchanged.
+
+        Raises:
+            FileStoreIntegrityError: If a record cannot be read, decoded, or
+                converted due to one of the exceptions described above.
+        """
         selected = release or self.current_release_id
         if selected is None:
             raise FileStoreNotFoundError("File store has no current release.")
@@ -569,7 +578,12 @@ class SdeFileStore:
             ) from error
 
     def verify(self, *, release: str | None = None, dataset: str | None = None) -> None:
-        """Recompute and check stored hashes and sizes on demand."""
+        """Recompute and check stored hashes and sizes on demand.
+
+        `dataset` limits which data and schema assets are read in full and
+        hashed. Metadata, paths, existence, and sizes are still checked for
+        every dataset in the selected release.
+        """
         selected = release or self.current_release_id
         if selected is None:
             raise FileStoreNotFoundError("File store has no current release.")
@@ -630,7 +644,25 @@ class SdeFileStore:
         )
 
     def rollback(self, *, release: str) -> RollbackResult:
-        """Atomically set an earlier retained release as current."""
+        """Atomically set a retained release as current.
+
+        Before switching, verify the target manifest and read all data and
+        schema assets in full to check their hashes and sizes. An integrity
+        failure leaves the current release unchanged. The target must not be
+        newer than the current release, ordered by release date and then ID.
+
+        Args:
+            release: ID of the retained release to activate.
+
+        Raises:
+            ValueError: If the release ID is empty.
+            FileStoreNotFoundError: If the target is not retained or there is
+                no current release.
+            FileStoreFormatError: If the release ID or store metadata is invalid.
+            FileStoreIntegrityError: If release or asset integrity checks fail.
+            ReleaseImportError: If the target is newer than the current release.
+            OSError: If the current-release pointer cannot be written.
+        """
         if not release:
             raise ValueError("release must be a non-empty string.")
         stored_target = self._load_release(release)

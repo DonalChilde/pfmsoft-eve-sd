@@ -17,8 +17,9 @@ downloading and using the EVE Online Static Data Export (SDE). The package can:
   from stored schemas, then optionally exercise those models against stored
   records.
 
-The current release is version `0.5.0`. It requires Python 3.15 or newer and is
-distributed as a `uv_build` package in the `pfmsoft.eve_sd` namespace.
+The project version is specified in `pyproject.toml`. It requires Python 3.15
+or newer and is distributed as a `uv_build` package in the `pfmsoft.eve_sd`
+namespace.
 
 This is a single-package repository rather than a service. It does not run a
 long-lived server or own a public remote database. Its public boundaries are

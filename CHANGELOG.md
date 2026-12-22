@@ -10,7 +10,7 @@
 
 <!-- changelog-begin -->
 
-## [Unreleased](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.1...dev) _RELEASE_DATE_ISO_
+## [Unreleased](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.2...dev) _RELEASE_DATE_ISO_
 
 ### Whats Changed in UNRELEASED
 
@@ -25,6 +25,29 @@ _Overview of the changes_
 ### Removed
 
 ### Fixed
+
+### Security
+
+## [v0.6.2](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.1...v0.6.2) 2026-12-22
+
+### Whats Changed in v0.6.2
+
+Added task-oriented documentation and improved model generation overwrite safety.
+
+### Added
+
+- Added Zensical documentation for installation, storage, the CLI, and Python API.
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+- Model generation no longer modifies symbolic-link or hard-link targets when
+  overwriting generated files, and rejects symbolic-link package directories.
 
 ### Security
 

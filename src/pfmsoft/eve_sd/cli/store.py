@@ -5,7 +5,7 @@ from typing import Annotated
 
 import typer
 
-from pfmsoft.eve_sd.cli.model_generation import generate_models
+from pfmsoft.eve_sd.cli.model_generation import FORMAT_HELP, generate_models
 from pfmsoft.eve_sd.cli.output import (
     DEFAULT_INDENT,
     IndentOption,
@@ -56,7 +56,10 @@ def create(
     source: SourceOption = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Create and seed a store from a download or a local release directory."""
+    """Create and seed a store from a download or a local release directory.
+
+    Choose exactly one source: --download or --from PATH.
+    """
     with report_errors():
         if download == (source is not None):
             raise ValueError("Choose exactly one source: --download or --from PATH.")
@@ -165,7 +168,12 @@ def rollback(
     ],
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Activate an earlier retained release without deleting history."""
+    """Activate an earlier retained release without deleting history.
+
+    Before switching, reads the target manifest and all data and schema assets
+    in full to verify their hashes and sizes. Integrity failures leave the
+    current release unchanged.
+    """
     with report_errors():
         write_json(SdeFileStore.open(store).rollback(release=release), indent=indent)
 
@@ -182,7 +190,12 @@ def verify(
     ] = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Verify stored release and dataset digests on demand."""
+    """Verify stored release and dataset digests on demand.
+
+    --dataset limits asset hashing, but metadata, paths, and sizes for every
+    dataset in the selected release are checked. Opening the store also
+    validates its current release.
+    """
     with report_errors():
         file_store = SdeFileStore.open(store)
         file_store.verify(release=release, dataset=dataset)
@@ -206,7 +219,7 @@ def models(
     ],
     formats: Annotated[
         list[str],
-        typer.Option("--format", help="Model format; repeat for multiple formats."),
+        typer.Option("--format", help=FORMAT_HELP),
     ],
     datasets: Annotated[
         list[str] | None,

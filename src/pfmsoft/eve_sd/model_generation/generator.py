@@ -1,9 +1,11 @@
 """Generate format-specific model packages from stored release schemas."""
 
 import builtins
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import perf_counter
 from typing import TYPE_CHECKING
 
@@ -140,18 +142,30 @@ def generate_models(
             filename="converters.py",
         )
 
-    if not overwrite:
-        for path in files:
-            if path.exists() or path.is_symlink():
-                raise FileExistsError(f"Generated output already exists: {path}")
+    for path in files:
+        if path.parent.is_symlink():
+            raise FileExistsError(
+                f"Generated package directory is a symbolic link: {path.parent}"
+            )
+        if not overwrite and (path.exists() or path.is_symlink()):
+            raise FileExistsError(f"Generated output already exists: {path}")
     changed: list[Path] = []
     for path, content in files.items():
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open(
-                "w" if overwrite else "x", encoding="utf-8", newline="\n"
-            ) as file:
-                file.write(content)
+            if overwrite:
+                with TemporaryDirectory(
+                    prefix=".eve-sd-model-", dir=path.parent
+                ) as tmp:
+                    staged = Path(tmp) / path.name
+                    with staged.open("x", encoding="utf-8", newline="\n") as file:
+                        file.write(content)
+                    if not path.is_symlink() and path.is_file():
+                        shutil.copymode(path, staged)
+                    staged.replace(path)
+            else:
+                with path.open("x", encoding="utf-8", newline="\n") as file:
+                    file.write(content)
         except OSError as error:
             raise OSError(
                 f"Could not write {path}; already changed: {changed}; "

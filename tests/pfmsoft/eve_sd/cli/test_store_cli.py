@@ -147,6 +147,21 @@ def test_store_rollback_returns_previous_and_current_ids(tmp_path: Path) -> None
     }
 
 
+def test_verify_help_explains_dataset_scope() -> None:
+    """Verify help distinguishes scoped hashing from release-wide checks."""
+    result = runner.invoke(
+        app,
+        ["store", "verify", "--help"],
+        env={"COLUMNS": "160", "_TYPER_FORCE_DISABLE_TERMINAL": "1"},
+    )
+
+    assert result.exit_code == 0, result.output
+    help_text = " ".join(result.stdout.split())
+    assert "--dataset limits asset hashing" in help_text
+    assert "metadata, paths, and sizes for every dataset" in help_text
+    assert "Opening the store also validates its current release" in help_text
+
+
 def test_create_imports_local_release_without_network(tmp_path: Path) -> None:
     """The --from source creates a seeded store and reports its identity."""
     release = _release(tmp_path)

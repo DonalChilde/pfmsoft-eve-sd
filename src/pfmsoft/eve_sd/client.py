@@ -140,7 +140,8 @@ class SdeClient:
             Parsed release metadata and the complete original manifest.
 
         Raises:
-            ManifestError: If the selected release does not match its manifest.
+            ManifestError: If the manifest is malformed, incomplete, or does
+                not match an explicitly selected release.
             RemoteError: If the manifest cannot be retrieved.
         """
         _, manifest = self._fetch_release_manifest(release)
@@ -169,8 +170,10 @@ class SdeClient:
 
         Raises:
             FileExistsError: If the selected release destination already exists.
-            ManifestError: If the manifest release ID conflicts with the request.
-            RemoteError: If the manifest or service response is invalid.
+            ManifestError: If the manifest is malformed, incomplete, or does
+                not match an explicitly selected release.
+            RemoteError: If the manifest cannot be retrieved, or a release or
+                dataset name is unsafe or an asset URL is invalid.
             DownloadError: If an asset cannot be downloaded.
             OSError: If the output directory cannot be created or published.
         """
