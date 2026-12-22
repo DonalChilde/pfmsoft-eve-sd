@@ -14,7 +14,7 @@
 
 ### Whats Changed in UNRELEASED
 
-_Overview of the changes_
+Improved model generation overwrite safety.
 
 ### Added
 
@@ -25,6 +25,9 @@ _Overview of the changes_
 ### Removed
 
 ### Fixed
+
+- Model generation no longer modifies symbolic-link or hard-link targets when
+  overwriting generated files, and rejects symbolic-link package directories.
 
 ### Security
 

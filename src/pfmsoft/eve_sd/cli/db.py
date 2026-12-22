@@ -15,7 +15,7 @@ from typing import Annotated
 import typer
 
 from pfmsoft.eve_sd import SdeDatabase
-from pfmsoft.eve_sd.cli.model_generation import generate_models
+from pfmsoft.eve_sd.cli.model_generation import FORMAT_HELP, generate_models
 from pfmsoft.eve_sd.cli.output import (
     DEFAULT_INDENT,
     IndentOption,
@@ -85,7 +85,10 @@ def create(
     source: SourceOption = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Create and seed a database from a download or a local release."""
+    """Create and seed a database from a download or a local release.
+
+    Choose exactly one source: --download or --from PATH.
+    """
     with report_errors():
         if download == (source is not None):
             raise ValueError("Choose exactly one source: --download or --from PATH.")
@@ -226,7 +229,7 @@ def models(
     ],
     formats: Annotated[
         list[str],
-        typer.Option("--format", help="Model format; repeat for multiple formats."),
+        typer.Option("--format", help=FORMAT_HELP),
     ],
     db: DatabaseOption = None,
     datasets: Annotated[
@@ -348,8 +351,9 @@ def records(
     ] = 0,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """List a page of records as ordered ``[key, record]`` pairs.
+    """List a page of records as ordered key and record pairs.
 
+    Each pair is a two-element JSON array containing the key and record.
     Keys are sorted by SQLite according to their declared integer or string
     type. ``limit`` must be positive and ``offset`` non-negative; both must
     fit in SQLite's signed 64-bit integer range.

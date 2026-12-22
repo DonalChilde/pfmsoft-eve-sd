@@ -767,6 +767,65 @@ def test_json_commands_offer_indent(command: list[str]) -> None:
     assert "--indent" in result.stdout
 
 
+@pytest.mark.parametrize("command", [["db"], ["db", "records"]])
+def test_records_help_describes_record_pairs(command: list[str]) -> None:
+    """Group and command help both explain the records output."""
+    result = runner.invoke(
+        app,
+        [*command, "--help"],
+        env={"COLUMNS": "160", "_TYPER_FORCE_DISABLE_TERMINAL": "1"},
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "ordered key and record pairs" in " ".join(result.stdout.split())
+
+
+@pytest.mark.parametrize("backend", ["db", "store"])
+def test_models_help_lists_supported_formats(backend: str) -> None:
+    """Both model commands identify the accepted format values."""
+    result = runner.invoke(
+        app,
+        [backend, "models", "--help"],
+        env={"COLUMNS": "160", "_TYPER_FORCE_DISABLE_TERMINAL": "1"},
+    )
+
+    assert result.exit_code == 0, result.output
+    for format_name in ("typeddict", "dataclass", "msgspec"):
+        assert format_name in result.stdout
+
+
+@pytest.mark.parametrize("backend", ["db", "store"])
+def test_create_help_explains_required_source_choice(backend: str) -> None:
+    """Create help states that exactly one source is required."""
+    result = runner.invoke(
+        app,
+        [backend, "create", "--help"],
+        env={"COLUMNS": "160", "_TYPER_FORCE_DISABLE_TERMINAL": "1"},
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Choose exactly one source: --download or --from PATH." in " ".join(
+        result.stdout.split()
+    )
+
+
+def test_store_rollback_help_describes_verification() -> None:
+    """File-store rollback help describes verification and its failure effect."""
+    result = runner.invoke(
+        app,
+        ["store", "rollback", "--help"],
+        env={"COLUMNS": "160", "_TYPER_FORCE_DISABLE_TERMINAL": "1"},
+    )
+
+    assert result.exit_code == 0, result.output
+    help_text = " ".join(result.stdout.split())
+    assert (
+        "reads the target manifest and all data and schema assets in full" in help_text
+    )
+    assert "verify their hashes and sizes" in help_text
+    assert "Integrity failures leave the current release unchanged" in help_text
+
+
 def test_rollback_activates_selected_earlier_release(history_path: Path) -> None:
     """Rollback activates an intact prior release and returns its result."""
     result = runner.invoke(

@@ -36,7 +36,13 @@ Source = "https://github.com/DonalChilde/pfmsoft-eve-sd"
 # Dev dependencies
 # https://docs.astral.sh/uv/concepts/projects/dependencies/#development-dependencies
 # https://docs.astral.sh/uv/concepts/projects/dependencies/#dependency-groups
-dev = ["pytest>=9.1.1", "pytest-cov>=7.1.0", "ruff>=0.15.21", "ty>=1.4.0"]
+dev = [
+    "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.15.21",
+    "ty>=1.4.0",
+    "zensical>=0.1.6",
+]
 
 
 [tool.pytest.ini_options]
