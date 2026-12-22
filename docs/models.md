@@ -27,9 +27,11 @@ Select one or more formats; repeat `--dataset` to select datasets or omit it
 for all datasets. Use `--release RELEASE_ID` for a retained historical release.
 The JSON result lists generated files. Existing generated files are protected
 unless `--overwrite` is supplied. In source revisions containing the overwrite
-fix, overwrite replaces generated file links rather than modifying their
-targets, and generation refuses symbolic links used as generated package
-directories.
+fix, overwriting stages and replaces generated files individually. Existing
+regular file permissions are preserved, and replacing a symbolic or hard link
+does not modify its target. Generation refuses symbolic links used as generated
+package directories; unrelated files are not replaced. Replacement is not
+atomic across the whole package: a write failure can leave earlier files updated.
 
 **Published version 0.6.1 does not contain this fix:** It may write through
 symbolic-link directories and, with `--overwrite`, modify symbolic-link or
