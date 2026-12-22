@@ -644,14 +644,24 @@ class SdeFileStore:
         )
 
     def rollback(self, *, release: str) -> RollbackResult:
-        """Atomically set an earlier retained release as current.
+        """Atomically set a retained release as current.
 
         Before switching, verify the target manifest and read all data and
         schema assets in full to check their hashes and sizes. An integrity
-        failure leaves the current release unchanged.
+        failure leaves the current release unchanged. The target must not be
+        newer than the current release, ordered by release date and then ID.
+
+        Args:
+            release: ID of the retained release to activate.
 
         Raises:
-            FileStoreIntegrityError: If the target fails integrity verification.
+            ValueError: If the release ID is empty.
+            FileStoreNotFoundError: If the target is not retained or there is
+                no current release.
+            FileStoreFormatError: If the release ID or store metadata is invalid.
+            FileStoreIntegrityError: If release or asset integrity checks fail.
+            ReleaseImportError: If the target is newer than the current release.
+            OSError: If the current-release pointer cannot be written.
         """
         if not release:
             raise ValueError("release must be a non-empty string.")
