@@ -26,12 +26,13 @@ eve-sd store models --store ./data/sde-store --to ./generated \
 Select one or more formats; repeat `--dataset` to select datasets or omit it
 for all datasets. Use `--release RELEASE_ID` for a retained historical release.
 The JSON result lists generated files. Existing generated files are protected
-unless `--overwrite` is supplied. In source revisions containing the overwrite
-fix, overwriting stages and replaces generated files individually. Existing
-regular file permissions are preserved, and replacing a symbolic or hard link
-does not modify its target. Generation refuses symbolic links used as generated
-package directories; unrelated files are not replaced. Replacement is not
-atomic across the whole package: a write failure can leave earlier files updated.
+unless `--overwrite` is supplied. In version 0.6.2 and source revisions
+containing the overwrite fix, overwriting stages and replaces generated files
+individually. Existing regular file permissions are preserved, and replacing a
+symbolic or hard link does not modify its target. Generation refuses symbolic
+links used as generated package directories; unrelated files are not replaced.
+Replacement is not atomic across the whole package: a write failure can leave
+earlier files updated.
 
 **Published version 0.6.1 does not contain this fix:** It may write through
 symbolic-link directories and, with `--overwrite`, modify symbolic-link or
@@ -105,8 +106,8 @@ nested objects. Number fields use `int | float`; integer formats `int32` and
 Optionally retrieve and check every record after generating models:
 The following examples assume a fresh output directory; if you already
 generated files at that path, choose another directory. Alternatively, if the
-installed revision contains the overwrite fix, check what will be replaced
-before explicitly passing `--overwrite`.
+installed version is 0.6.2 or the source revision contains the overwrite fix,
+check what will be replaced before explicitly passing `--overwrite`.
 
 ```bash
 eve-sd db models --db ./data/sde.db --to ./generated \
