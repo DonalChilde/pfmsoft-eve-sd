@@ -10,13 +10,33 @@
 
 <!-- changelog-begin -->
 
-## [Unreleased](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.1...dev) _RELEASE_DATE_ISO_
+## [Unreleased](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.2...dev) _RELEASE_DATE_ISO_
 
 ### Whats Changed in UNRELEASED
 
-Improved model generation overwrite safety.
+_Overview of the changes_
 
 ### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
+## [v0.6.2](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.1...v0.6.2) 2026-12-22
+
+### Whats Changed in v0.6.2
+
+Added task-oriented documentation and improved model generation overwrite safety.
+
+### Added
+
+- Added Zensical documentation for installation, storage, the CLI, and Python API.
 
 ### Changed
 
