@@ -541,7 +541,8 @@ class SdeFileStore:
         The iterator owns its file handle; exhaust or close it when finished.
         Converter `TypeError`, `ValueError`, and `OSError` exceptions are
         wrapped in `FileStoreIntegrityError`, retaining the original cause.
-        Other converter exceptions propagate unchanged.
+        A converter `StopIteration` becomes a `RuntimeError` with the original
+        exception as its cause. Other converter exceptions propagate unchanged.
 
         Raises:
             FileStoreIntegrityError: If a record cannot be read, decoded, or
@@ -638,7 +639,15 @@ class SdeFileStore:
         )
 
     def rollback(self, *, release: str) -> RollbackResult:
-        """Atomically set an earlier retained release as current."""
+        """Atomically set an earlier retained release as current.
+
+        Before switching, verify the target manifest and read all data and
+        schema assets in full to check their hashes and sizes. An integrity
+        failure leaves the current release unchanged.
+
+        Raises:
+            FileStoreIntegrityError: If the target fails integrity verification.
+        """
         if not release:
             raise ValueError("release must be a non-empty string.")
         stored_target = self._load_release(release)

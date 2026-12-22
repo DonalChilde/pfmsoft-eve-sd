@@ -27,6 +27,8 @@ limitations.
 
 Omit `--db` to select the application-managed database or supply a path. Except
 for `init` and `create`, commands require an existing eve-sd database.
+Both `db create` and `store create` require exactly one source: `--download`
+or `--from DIR`.
 
 | Command | Purpose |
 | --- | --- |
@@ -71,4 +73,6 @@ backend does not support indexed lookups, counts, paging, or retention.
 See the [file-store guide](getting-started.md#file-store-sequential-reads)
 and [Python iterator](api.md#file-store-python-api). Verification detects
 changes relative to locally recorded digests; it does not authenticate or
-repair data.
+repair data. File-store rollback verifies the target manifest and reads all
+its data and schema assets in full before switching; an integrity failure
+leaves the current release unchanged.

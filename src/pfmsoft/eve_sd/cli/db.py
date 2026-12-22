@@ -85,7 +85,10 @@ def create(
     source: SourceOption = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Create and seed a database from a download or a local release."""
+    """Create and seed a database from a download or a local release.
+
+    Choose exactly one source: --download or --from PATH.
+    """
     with report_errors():
         if download == (source is not None):
             raise ValueError("Choose exactly one source: --download or --from PATH.")

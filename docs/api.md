@@ -198,13 +198,17 @@ for model in store.iter_records("types", converter=converters.types):
 Read errors and malformed records are reported during iteration; they are not
 silently skipped. Converter `TypeError`, `ValueError`, and `OSError` exceptions
 are wrapped in `FileStoreIntegrityError` with the original exception as their
-cause; other converter exceptions propagate unchanged. Exhaust or explicitly
-close a partially consumed iterator to release its file handle.
+cause. A converter `StopIteration` becomes `RuntimeError` with the original
+exception as its cause; other converter exceptions propagate unchanged.
+Exhaust or explicitly close a partially consumed iterator to release its file
+handle.
 `get_release()`, `list_datasets()`, `get_schema()`,
 `dataset_path()`, and `iter_records()` can select a retained release using
-`release=RELEASE_ID`. `store.rollback(release=OLDER_RELEASE_ID)` changes the
-current pointer without removing releases. The file store does not provide a
-retention command or API.
+`release=RELEASE_ID`. `store.rollback(release=OLDER_RELEASE_ID)` verifies the
+target manifest and reads all its data and schema assets in full to check their
+hashes and sizes before changing the current pointer. An integrity failure
+leaves the current release unchanged. Rollback does not remove releases; the
+file store does not provide a retention command or API.
 
 File-store snapshots consist of the original release manifest, JSONL datasets,
 schemas, and local metadata under the store directory. Reused assets may live

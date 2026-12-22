@@ -409,7 +409,8 @@ class SdeDatabase:
 
         Raises:
             ValueError: If generation inputs are invalid or exercising cannot safely start.
-            FileExistsError: If a target already exists and overwrite is false.
+            FileExistsError: If a target already exists and overwrite is false,
+                or a generated package directory is a symbolic link.
             OSError: If the output cannot be written.
             DatabaseError: If the selected release or its schemas cannot be read.
             ModelExerciseError: If exercising fails; includes files and report.
@@ -435,8 +436,8 @@ class SdeDatabase:
     ) -> int:
         """Count records in a dataset from the current or selected release.
 
-        ``None`` selects the current release. The count is read from the
-        indexed content metadata rather than decoding every record.
+        ``None`` selects the current release. SQLite counts the matching
+        stored records without decoding them.
 
         Args:
             dataset: Dataset name.
