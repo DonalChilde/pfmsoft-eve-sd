@@ -276,11 +276,63 @@ def test_generation_preflight_and_overwrite(
     assert {path: path.read_bytes() for path in result.files} == originals
     other = output / "eve_sde_dataclass" / "user-file.txt"
     other.write_text("keep", encoding="utf-8")
+    models = output / "eve_sde_dataclass" / "models.py"
+    models.chmod(0o640)
+    original_mode = models.stat().st_mode & 0o777
     repeated = imported_database.generate_models(
         output=output, formats=("dataclass",), overwrite=True
     )
     assert {path: path.read_bytes() for path in repeated.files} == originals
+    assert models.stat().st_mode & 0o777 == original_mode
     assert other.read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.parametrize("link_kind", ["symlink", "hardlink"])
+def test_overwrite_does_not_modify_linked_file(
+    imported_database: SdeDatabase, tmp_path: Path, link_kind: str
+) -> None:
+    """Overwriting a generated path does not modify another linked file."""
+    output = tmp_path / "generated"
+    package = output / "eve_sde_typeddict"
+    package.mkdir(parents=True)
+    original = tmp_path / "unrelated.txt"
+    original.write_text("keep", encoding="utf-8")
+    target = package / "models.py"
+    if link_kind == "symlink":
+        target.symlink_to(original)
+    else:
+        target.hardlink_to(original)
+
+    imported_database.generate_models(
+        output=output, formats=("typeddict",), overwrite=True
+    )
+
+    assert original.read_text(encoding="utf-8") == "keep"
+    assert not target.is_symlink()
+    assert not target.samefile(original)
+    assert "class TypesRecord" in target.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_generation_rejects_symlinked_package_directory(
+    imported_database: SdeDatabase, tmp_path: Path, overwrite: bool
+) -> None:
+    """A package-directory link cannot redirect generation into another directory."""
+    output = tmp_path / "generated"
+    output.mkdir()
+    other = tmp_path / "unrelated"
+    other.mkdir()
+    (other / "models.py").write_text("keep", encoding="utf-8")
+    (output / "eve_sde_typeddict").symlink_to(other, target_is_directory=True)
+
+    with pytest.raises(FileExistsError, match="symbolic link"):
+        imported_database.generate_models(
+            output=output, formats=("dataclass", "typeddict"), overwrite=overwrite
+        )
+
+    assert (other / "models.py").read_text(encoding="utf-8") == "keep"
+    assert not (other / "__init__.py").exists()
+    assert not (output / "eve_sde_dataclass").exists()
 
 
 def test_generated_metadata_uses_selected_release(

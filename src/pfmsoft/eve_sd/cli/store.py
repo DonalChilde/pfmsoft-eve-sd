@@ -5,7 +5,7 @@ from typing import Annotated
 
 import typer
 
-from pfmsoft.eve_sd.cli.model_generation import generate_models
+from pfmsoft.eve_sd.cli.model_generation import FORMAT_HELP, generate_models
 from pfmsoft.eve_sd.cli.output import (
     DEFAULT_INDENT,
     IndentOption,
@@ -206,7 +206,7 @@ def models(
     ],
     formats: Annotated[
         list[str],
-        typer.Option("--format", help="Model format; repeat for multiple formats."),
+        typer.Option("--format", help=FORMAT_HELP),
     ],
     datasets: Annotated[
         list[str] | None,

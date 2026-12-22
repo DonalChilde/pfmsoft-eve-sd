@@ -53,8 +53,9 @@ The default database for standalone `db` commands is
 file; passing `--db PATH` selects the supplied file instead without changing
 the application directory. The standalone entry point still initializes the
 application directory, configuration, and logging when `--db` is provided.
-Embedded hosts need `EveSDSettings` only when a command omits `--db`, or when
-`init` or `create` must resolve an omitted `--tenant` from configured defaults.
+Embedded hosts must provide `EveSDSettings` when a database command omits
+`--db`. When `--tenant` is omitted, commands use the host's configured default
+if settings are provided; otherwise they fall back to `tranquility`.
 
 The TOML file configures the tenant used when a command omits `--tenant` and
 the standalone root logging level:

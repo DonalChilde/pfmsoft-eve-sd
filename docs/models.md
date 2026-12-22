@@ -26,7 +26,9 @@ eve-sd store models --store ./data/sde-store --to ./generated \
 Select one or more formats; repeat `--dataset` to select datasets or omit it
 for all datasets. Use `--release RELEASE_ID` for a retained historical release.
 The JSON result lists generated files. Existing generated files are protected
-unless `--overwrite` is supplied; unrelated files are not replaced.
+unless `--overwrite` is supplied; unrelated files are not replaced. Overwrite
+replaces generated file links rather than modifying their targets. Generation
+refuses symbolic links used as generated package directories.
 
 Each format produces an `eve_sde_FORMAT` package with `models.py` and
 `converters.py`. Put the output directory on your application's import path

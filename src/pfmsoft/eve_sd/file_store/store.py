@@ -536,7 +536,17 @@ class SdeFileStore:
         release: str | None = None,
         converter: Callable[[dict[str, object]], T] | None = None,
     ) -> Iterator[dict[str, object] | T]:
-        """Yield one decoded JSON object or converted object at a time."""
+        """Yield decoded or converted records in file order.
+
+        The iterator owns its file handle; exhaust or close it when finished.
+        Converter `TypeError`, `ValueError`, and `OSError` exceptions are
+        wrapped in `FileStoreIntegrityError`, retaining the original cause.
+        Other converter exceptions propagate unchanged.
+
+        Raises:
+            FileStoreIntegrityError: If a record cannot be read, decoded, or
+                converted due to one of the exceptions described above.
+        """
         selected = release or self.current_release_id
         if selected is None:
             raise FileStoreNotFoundError("File store has no current release.")

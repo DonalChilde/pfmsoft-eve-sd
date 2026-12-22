@@ -780,6 +780,20 @@ def test_records_help_describes_record_pairs(command: list[str]) -> None:
     assert "ordered key and record pairs" in " ".join(result.stdout.split())
 
 
+@pytest.mark.parametrize("backend", ["db", "store"])
+def test_models_help_lists_supported_formats(backend: str) -> None:
+    """Both model commands identify the accepted format values."""
+    result = runner.invoke(
+        app,
+        [backend, "models", "--help"],
+        env={"COLUMNS": "160", "_TYPER_FORCE_DISABLE_TERMINAL": "1"},
+    )
+
+    assert result.exit_code == 0, result.output
+    for format_name in ("typeddict", "dataclass", "msgspec"):
+        assert format_name in result.stdout
+
+
 def test_rollback_activates_selected_earlier_release(history_path: Path) -> None:
     """Rollback activates an intact prior release and returns its result."""
     result = runner.invoke(

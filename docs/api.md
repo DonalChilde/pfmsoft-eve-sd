@@ -196,8 +196,11 @@ for model in store.iter_records("types", converter=converters.types):
 ```
 
 Read errors and malformed records are reported during iteration; they are not
-silently skipped. Exhaust or explicitly close a partially consumed iterator to
-release its file handle. `get_release()`, `list_datasets()`, `get_schema()`,
+silently skipped. Converter `TypeError`, `ValueError`, and `OSError` exceptions
+are wrapped in `FileStoreIntegrityError` with the original exception as their
+cause; other converter exceptions propagate unchanged. Exhaust or explicitly
+close a partially consumed iterator to release its file handle.
+`get_release()`, `list_datasets()`, `get_schema()`,
 `dataset_path()`, and `iter_records()` can select a retained release using
 `release=RELEASE_ID`. `store.rollback(release=OLDER_RELEASE_ID)` changes the
 current pointer without removing releases. The file store does not provide a
