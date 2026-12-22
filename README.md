@@ -28,6 +28,13 @@ python -m pip install pfmsoft-eve-sd
 eve-sd --help
 ```
 
+**Model output safety:** Published version 0.6.1 may write through symbolic-link
+directories and, with `--overwrite`, modify symbolic-link or hard-link targets.
+Git revisions without the later overwrite fix may do the same. Use a new, empty
+output directory with no symbolic links in its path and omit `--overwrite`.
+A source checkout can report 0.6.1 with or without the fix, so the version
+number alone does not establish which behavior it has.
+
 Or run it from a source checkout:
 
 ```bash

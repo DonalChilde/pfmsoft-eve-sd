@@ -190,7 +190,12 @@ def verify(
     ] = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
-    """Verify stored release and dataset digests on demand."""
+    """Verify stored release and dataset digests on demand.
+
+    --dataset limits asset hashing, but metadata, paths, and sizes for every
+    dataset in the selected release are checked. Opening the store also
+    validates its current release.
+    """
     with report_errors():
         file_store = SdeFileStore.open(store)
         file_store.verify(release=release, dataset=dataset)

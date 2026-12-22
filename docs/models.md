@@ -26,9 +26,17 @@ eve-sd store models --store ./data/sde-store --to ./generated \
 Select one or more formats; repeat `--dataset` to select datasets or omit it
 for all datasets. Use `--release RELEASE_ID` for a retained historical release.
 The JSON result lists generated files. Existing generated files are protected
-unless `--overwrite` is supplied; unrelated files are not replaced. Overwrite
-replaces generated file links rather than modifying their targets. Generation
-refuses symbolic links used as generated package directories.
+unless `--overwrite` is supplied. In source revisions containing the overwrite
+fix, overwrite replaces generated file links rather than modifying their
+targets, and generation refuses symbolic links used as generated package
+directories.
+
+**Published version 0.6.1 does not contain this fix:** It may write through
+symbolic-link directories and, with `--overwrite`, modify symbolic-link or
+hard-link targets. Git revisions without the fix may behave the same way. Use a
+new, empty output directory with no symbolic links in its path and omit
+`--overwrite`. A source checkout may also report version 0.6.1, so that version
+number alone does not identify whether the fix is present.
 
 Each format produces an `eve_sde_FORMAT` package with `models.py` and
 `converters.py`. Put the output directory on your application's import path
@@ -94,8 +102,9 @@ nested objects. Number fields use `int | float`; integer formats `int32` and
 
 Optionally retrieve and check every record after generating models:
 The following examples assume a fresh output directory; if you already
-generated files at that path, choose another directory or explicitly pass
-`--overwrite` after checking what it will replace.
+generated files at that path, choose another directory. Alternatively, if the
+installed revision contains the overwrite fix, check what will be replaced
+before explicitly passing `--overwrite`.
 
 ```bash
 eve-sd db models --db ./data/sde.db --to ./generated \

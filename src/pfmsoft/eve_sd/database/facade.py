@@ -267,6 +267,7 @@ class SdeDatabase:
         Raises:
             TenantMismatchError: If the client is configured for another tenant.
             RemoteError: If the release manifest or an asset cannot be fetched.
+            ManifestError: If the remote release manifest is malformed or incomplete.
             ReleaseImportError: If downloaded or stored release content is
                 invalid or older than the active snapshot.
             DatabaseError: If atomic publication fails.

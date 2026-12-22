@@ -73,6 +73,9 @@ backend does not support indexed lookups, counts, paging, or retention.
 See the [file-store guide](getting-started.md#file-store-sequential-reads)
 and [Python iterator](api.md#file-store-python-api). Verification detects
 changes relative to locally recorded digests; it does not authenticate or
-repair data. File-store rollback verifies the target manifest and reads all
-its data and schema assets in full before switching; an integrity failure
-leaves the current release unchanged.
+repair data. `store verify --dataset` limits asset hashing, but metadata,
+paths, existence, and sizes are checked for every dataset in the selected
+release. Opening the store also validates its current release. File-store
+rollback verifies the target manifest and reads all its data and schema
+assets in full before switching; an integrity failure leaves the current
+release unchanged.

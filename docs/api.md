@@ -103,6 +103,9 @@ accept an optional `progress` callback receiving `DownloadProgress` events.
 The caller must ensure a downloaded release belongs to the database's tenant;
 offline sync cannot verify this. If concurrent retention removes data selected
 for reuse during sync, retry the failed sync to download the missing data.
+For online database sync, a malformed or incomplete remote manifest raises
+`ManifestError`, not `RemoteError`; an invalid local manifest raises
+`ReleaseImportError`.
 An injected HTTP client remains caller-owned; eve-sd sets its User-Agent per
 request without changing the injected client's default headers.
 
@@ -216,9 +219,13 @@ in an earlier release directory; do not edit or remove those files while using
 the store. Newly imported or downloaded assets are hashed once. Sync checks
 the stored digest before reusing a data or schema asset. Ordinary iteration
 does not re-hash assets. To check for later corruption, run `store.verify()`
-or use the CLI `store verify`; add `release=` and/or `dataset=` to narrow the
-check. Verification reads the selected data and schema assets in full and
-checks their recorded sizes and SHA-256 digests.
+or use the CLI `store verify`; add `release=` to select a release and
+`dataset=` to limit which data and schema assets are read in full and checked
+against their recorded SHA-256 digests.
+Verification still checks metadata, paths, existence, and sizes for every
+dataset in the selected release, so damage to another dataset can fail the
+check. Opening the store also validates its current release, even when a
+different release is selected for verification.
 These locally recorded digests detect accidental changes, not authenticity.
 If verification fails, restore from a known-good source or create a fresh
 store; verification does not repair files.

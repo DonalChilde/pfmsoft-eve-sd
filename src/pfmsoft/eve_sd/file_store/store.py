@@ -578,7 +578,12 @@ class SdeFileStore:
             ) from error
 
     def verify(self, *, release: str | None = None, dataset: str | None = None) -> None:
-        """Recompute and check stored hashes and sizes on demand."""
+        """Recompute and check stored hashes and sizes on demand.
+
+        `dataset` limits which data and schema assets are read in full and
+        hashed. Metadata, paths, existence, and sizes are still checked for
+        every dataset in the selected release.
+        """
         selected = release or self.current_release_id
         if selected is None:
             raise FileStoreNotFoundError("File store has no current release.")
