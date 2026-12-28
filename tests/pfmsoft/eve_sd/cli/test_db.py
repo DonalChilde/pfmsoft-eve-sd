@@ -13,10 +13,18 @@ from pfmsoft.eve_sd import (
     DownloadProgress,
     FreshnessReport,
     ImportSummary,
+    LocalizedLanguage,
     SdeDatabase,
 )
 from pfmsoft.eve_sd.cli.main_typer import app
 from pfmsoft.eve_sd.settings import EveSDSettings
+from tests.pfmsoft.eve_sd.database.test_queries import (  # pyright: ignore[reportPrivateUsage]
+    _write_release as _write_query_release,
+)
+from tests.pfmsoft.eve_sd.test_localization import (
+    LOCALIZED_RECORDS,
+    LOCALIZED_SCHEMA,
+)
 
 runner = CliRunner()
 
@@ -604,6 +612,127 @@ def test_get_parses_key_by_dataset_key_type(populated_path: Path) -> None:
 
     assert integer == {"id": 1, "name": "a"}
     assert string == {"name": "587"}
+
+
+def test_record_commands_localize_json_and_show_language_choices(
+    database_path: Path, tmp_path: Path
+) -> None:
+    """Database record commands expose localized values and enum choices."""
+    release = _write_query_release(
+        tmp_path / "release",
+        release_id="r1",
+        release_date="2026-12-01T11:07:01Z",
+        tables={
+            "types": ("types-v1", LOCALIZED_SCHEMA, LOCALIZED_RECORDS),
+        },
+    )
+    with SdeDatabase.open(database_path) as database:
+        database.sync(release)
+
+    get = runner.invoke(
+        app,
+        [
+            "db",
+            "get",
+            "--db",
+            str(database_path),
+            "--dataset",
+            "types",
+            "--key",
+            "1",
+            "--localized",
+            LocalizedLanguage.DE.value,
+        ],
+    )
+    records = runner.invoke(
+        app,
+        [
+            "db",
+            "records",
+            "--db",
+            str(database_path),
+            "--dataset",
+            "types",
+            "--localized",
+            "de",
+            "--limit",
+            "1",
+        ],
+    )
+    help_result = runner.invoke(app, ["db", "get", "--help"])
+
+    assert get.exit_code == records.exit_code == help_result.exit_code == 0
+    assert json.loads(get.stdout)["title"] == "Titel"
+    assert json.loads(records.stdout)[0][1]["title"] == "Titel"
+    assert get.stderr == records.stderr == ""
+    for language in ("de", "en", "es", "fr", "ja", "ko", "ru", "zh"):
+        assert language in help_result.stdout
+
+
+def test_record_command_rejects_unknown_localized_language(
+    populated_path: Path,
+) -> None:
+    """CLI language choices reject case-mismatched values before querying."""
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "get",
+            "--db",
+            str(populated_path),
+            "--dataset",
+            "types",
+            "--key",
+            "1",
+            "--localized",
+            "DE",
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert result.stdout == ""
+    assert "de" in result.output
+
+
+def test_record_command_reports_localization_integrity_errors(
+    database_path: Path, tmp_path: Path
+) -> None:
+    """Malformed localized values are errors on stderr, not JSON stdout."""
+    release = _write_query_release(
+        tmp_path / "release",
+        release_id="r1",
+        release_date="2026-12-01T11:07:01Z",
+        tables={
+            "types": (
+                "types-v1",
+                LOCALIZED_SCHEMA,
+                [{"id": 1, "title": None}],
+            ),
+        },
+    )
+    with SdeDatabase.open(database_path) as database:
+        database.sync(release)
+
+    result = runner.invoke(
+        app,
+        [
+            "db",
+            "get",
+            "--db",
+            str(database_path),
+            "--dataset",
+            "types",
+            "--key",
+            "1",
+            "--localized",
+            "de",
+        ],
+    )
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "release 'r1'" in result.stderr
+    assert "$.title" in result.stderr
 
 
 @pytest.mark.parametrize(

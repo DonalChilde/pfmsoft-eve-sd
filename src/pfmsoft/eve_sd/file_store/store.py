@@ -25,6 +25,12 @@ from pfmsoft.eve_sd.errors import (
     SchemaError,
 )
 from pfmsoft.eve_sd.freshness import compare_manifests
+from pfmsoft.eve_sd.localization import (
+    LocalizationError,
+    LocalizedLanguage,
+    normalize_localized_language,
+    prepare_localization,
+)
 from pfmsoft.eve_sd.metadata import parse_record_schema, parse_release_manifest
 from pfmsoft.eve_sd.model_generation.models import (
     ModelExerciseOptions,
@@ -517,7 +523,11 @@ class SdeFileStore:
 
     @overload
     def iter_records(
-        self, dataset: str, *, release: str | None = None
+        self,
+        dataset: str,
+        *,
+        release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
     ) -> Iterator[dict[str, object]]: ...
 
     @overload
@@ -526,6 +536,7 @@ class SdeFileStore:
         dataset: str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         converter: Callable[[dict[str, object]], T],
     ) -> Iterator[T]: ...
 
@@ -534,23 +545,43 @@ class SdeFileStore:
         dataset: str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         converter: Callable[[dict[str, object]], T] | None = None,
     ) -> Iterator[dict[str, object] | T]:
         """Yield decoded or converted records in file order.
 
-        The iterator owns its file handle; exhaust or close it when finished.
+        The iterator pins its release when iteration first begins and owns its
+        file handle; exhaust or close it when finished. Do not update the store
+        while an iterator is in use. Localized values are selected using that
+        release's schema before the converter runs.
+
         Converter `TypeError`, `ValueError`, and `OSError` exceptions are
         wrapped in `FileStoreIntegrityError`, retaining the original cause.
         A converter `StopIteration` becomes a `RuntimeError` with the original
         exception as its cause. Other converter exceptions propagate unchanged.
 
         Raises:
+            ValueError: If ``localized`` is not a supported language code.
             FileStoreIntegrityError: If a record cannot be read, decoded, or
                 converted due to one of the exceptions described above.
         """
+        language = (
+            normalize_localized_language(localized) if localized is not None else None
+        )
         selected = release or self.current_release_id
         if selected is None:
             raise FileStoreNotFoundError("File store has no current release.")
+        localization = None
+        if language is not None:
+            try:
+                localization = prepare_localization(
+                    self.get_schema(dataset, release=selected), language
+                )
+            except LocalizationError as error:
+                raise FileStoreIntegrityError(
+                    f"Could not prepare localized reads for dataset {dataset!r} "
+                    f"in release {selected!r}: {error}"
+                ) from error
         data_path = self.dataset_path(dataset, release=selected)
         try:
             with data_path.open("rb") as source:
@@ -562,6 +593,16 @@ class SdeFileStore:
                             f"Invalid JSON object in dataset {dataset!r} at line "
                             f"{line_number}: {error}"
                         ) from error
+                    if localization is not None:
+                        try:
+                            record = localization.apply(
+                                record,
+                                release_id=selected,
+                                dataset=dataset,
+                                line_number=line_number,
+                            )
+                        except LocalizationError as error:
+                            raise FileStoreIntegrityError(str(error)) from error
                     if converter is None:
                         yield record
                     else:

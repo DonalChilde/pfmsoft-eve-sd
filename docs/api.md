@@ -123,9 +123,20 @@ manifest. For history operations, `db.rollback(release=...)` preserves retained
 releases, and `db.retain_release_range(current=..., oldest=...)` previews by
 default; pass `dry_run=False` to apply.
 
+Pass `localized="fr"` or a `LocalizedLanguage` value to `get_record`,
+`get_records`, or `get_paged_records` to replace schema-identified Localized
+objects with strings. The schema, not the shape of an arbitrary record value,
+identifies these fields. The requested translation is preferred, with English
+as fallback. If neither exists, a present optional field becomes `None`, and
+a required field becomes `"NotAvailable"`. Missing optional fields and their
+parent objects remain absent. Localization checks only the localized values it
+uses; ordinary reads do not validate whole records. A malformed localized
+value raises `ReleaseIntegrityError` when localization is requested.
+
 `get_record`, `get_records`, and `get_paged_records` also accept an optional
 `converter` callable. It receives each decoded record dictionary and returns
-the application-defined value; list results retain their keys and ordering.
+the application-defined value; when localization is requested, it receives the
+localized record. List results retain their keys and ordering.
 For example, with an application-defined `TypeRecord` msgspec struct, the
 following is an illustrative fragment requiring an open `db`:
 
@@ -198,6 +209,13 @@ for model in store.iter_records("types", converter=converters.types):
     print(model)
 ```
 
+Pass `localized="fr"` or a `LocalizedLanguage` value to select localized
+fields using the selected release's schema. Translation fallback, optional
+field behavior, and the limited localized-value checks match the SQLite API.
+The iterator pins its release when iteration first advances. Do not update
+the store while an iterator is active. A malformed localized value raises
+`FileStoreIntegrityError`.
+
 Read errors and malformed records are reported during iteration; they are not
 silently skipped. Converter `TypeError`, `ValueError`, and `OSError` exceptions
 are wrapped in `FileStoreIntegrityError` with the original exception as their
@@ -262,6 +280,7 @@ The package root also exports these groups:
 | `TenantSummary`, `RemoteReleaseSummary`, `ReleaseSummary`, `DatasetSummary` | Discovery and local SQLite metadata; file-store `list_datasets()` returns `FileDatasetSummary` objects without record counts. |
 | `DatasetManifest`, `ReleaseManifest`, `RecordSchema`, `KeyType` | Parsed manifest, schema, and indexed key metadata. `raw` preserves complete upstream mappings. |
 | `DownloadProgress`, `ImportSummary`, `DatasetFreshness`, `FreshnessReport`, `FreshnessStatus`, `RollbackResult`, `RetainReleaseRangeResult` | Download, sync, comparison, and history results. |
+| `LocalizedLanguage` | Supported language selectors for localized record reads. |
 | `ModelFormat`, `ModelGenerationResult`, `ModelExerciseOptions`, `ModelExerciseFailure`, `ModelExerciseTrial`, `ModelExerciseSummary`, `ModelExerciseReport` | Model generation and optional exercise settings and results. |
 | `SQLiteExerciseSource`, `FileStoreExerciseSource`, `ModelExerciseSource` | Tagged report source metadata. |
 | `parse_release_manifest`, `parse_record_schema` | Parse upstream manifest and index-relevant schema metadata. |

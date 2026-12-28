@@ -14,9 +14,12 @@
 
 ### Whats Changed in UNRELEASED
 
-_Overview of the changes_
+Added schema-guided localized reads for SQLite and file-store records.
 
 ### Added
+
+- Added language selection to SQLite record queries, file-store iteration, and
+  the `db get` and `db records` commands.
 
 ### Changed
 

@@ -29,7 +29,15 @@ from pfmsoft.eve_sd.database import (
 from pfmsoft.eve_sd.errors import (
     DatabaseError,
     DatabaseFormatError,
+    ReleaseIntegrityError,
     TenantMismatchError,
+)
+from pfmsoft.eve_sd.localization import (
+    LocalizationError,
+    LocalizationPlan,
+    LocalizedLanguage,
+    normalize_localized_language,
+    prepare_localization,
 )
 from pfmsoft.eve_sd.model_generation import (
     ModelExerciseOptions,
@@ -328,6 +336,7 @@ class SdeDatabase:
             Parsed manifest and its complete original JSON object.
 
         Raises:
+            ValueError: If ``localized`` is not a supported language code.
             ReleaseNotFoundError: If no current release exists or the selected
                 release is not retained.
             ReleaseIntegrityError: If stored manifest data is corrupt.
@@ -455,6 +464,40 @@ class SdeDatabase:
         """
         return queries.count(self, dataset, release=release)
 
+    def _prepare_localization_plan(
+        self,
+        dataset: str,
+        release_id: str,
+        language: LocalizedLanguage,
+    ) -> LocalizationPlan:
+        try:
+            schema = queries.get_schema(self, dataset, release=release_id)
+            return prepare_localization(schema, language)
+        except LocalizationError as error:
+            raise ReleaseIntegrityError(
+                f"Could not prepare localized reads for dataset {dataset!r} "
+                f"in release {release_id!r}: {error}"
+            ) from error
+
+    @staticmethod
+    def _apply_localization(
+        plan: LocalizationPlan,
+        record: dict[str, object],
+        *,
+        release_id: str,
+        dataset: str,
+        record_key: int | str,
+    ) -> dict[str, object]:
+        try:
+            return plan.apply(
+                record,
+                release_id=release_id,
+                dataset=dataset,
+                record_key=record_key,
+            )
+        except LocalizationError as error:
+            raise ReleaseIntegrityError(str(error)) from error
+
     @overload
     def get_record(
         self,
@@ -462,6 +505,7 @@ class SdeDatabase:
         key: int | str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         converter: None = None,
     ) -> dict[str, object] | None: ...
 
@@ -472,6 +516,7 @@ class SdeDatabase:
         key: int | str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         converter: Callable[[dict[str, object]], T],
     ) -> T | None: ...
 
@@ -482,6 +527,7 @@ class SdeDatabase:
         key: int | str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         converter: Callable[[dict[str, object]], T] | None,
     ) -> dict[str, object] | T | None: ...
 
@@ -491,6 +537,7 @@ class SdeDatabase:
         key: int | str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         converter: Callable[[dict[str, object]], T] | None = None,
     ) -> dict[str, object] | T | None:
         """Get one record using the dataset's declared key type.
@@ -504,8 +551,12 @@ class SdeDatabase:
             dataset: Dataset name.
             key: Integer or string key matching the dataset's declared type.
             release: Retained release ID, or ``None`` for current.
-            converter: Optional callable applied to a found decoded record.
-                Exceptions from the callable propagate to the caller.
+            localized: Optional language code. Matching fields use that
+                translation, then English; a missing value becomes ``None``
+                for optional fields or ``"NotAvailable"`` for required fields.
+            converter: Optional callable applied to a found decoded record,
+                after localization when requested. Exceptions from the
+                callable propagate to the caller.
 
         Returns:
             The decoded or converted record, or ``None`` when the key is absent.
@@ -518,8 +569,22 @@ class SdeDatabase:
                 SQLite's signed 64-bit integer range.
             ReleaseIntegrityError: If stored record or metadata is corrupt.
         """
-        record = queries.get_record(self, dataset, key, release=release)
-        if record is None or converter is None:
+        if localized is None:
+            record = queries.get_record(self, dataset, key, release=release)
+            if record is None or converter is None:
+                return record
+            return converter(record)
+
+        language = normalize_localized_language(localized)
+        release_id = queries.resolve_release_id(self, release)
+        record = queries.get_record(self, dataset, key, release=release_id)
+        if record is None:
+            return record
+        plan = self._prepare_localization_plan(dataset, release_id, language)
+        record = self._apply_localization(
+            plan, record, release_id=release_id, dataset=dataset, record_key=key
+        )
+        if converter is None:
             return record
         return converter(record)
 
@@ -529,6 +594,7 @@ class SdeDatabase:
         dataset: str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         published: bool | None = None,
         converter: None = None,
     ) -> list[tuple[int | str, dict[str, object]]]: ...
@@ -539,6 +605,7 @@ class SdeDatabase:
         dataset: str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         published: bool | None = None,
         converter: Callable[[dict[str, object]], T],
     ) -> list[tuple[int | str, T]]: ...
@@ -549,6 +616,7 @@ class SdeDatabase:
         dataset: str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         published: bool | None = None,
         converter: Callable[[dict[str, object]], T] | None,
     ) -> list[tuple[int | str, dict[str, object]]] | list[tuple[int | str, T]]: ...
@@ -558,6 +626,7 @@ class SdeDatabase:
         dataset: str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         published: bool | None = None,
         converter: Callable[[dict[str, object]], T] | None = None,
     ) -> list[tuple[int | str, dict[str, object]]] | list[tuple[int | str, T]]:
@@ -572,26 +641,51 @@ class SdeDatabase:
         Args:
             dataset: Dataset name.
             release: Retained release ID, or ``None`` for current.
+            localized: Optional language code. Matching fields use that
+                translation, then English; a missing value becomes ``None``
+                for optional fields or ``"NotAvailable"`` for required fields.
             published: ``True`` or ``False`` to filter by publication status,
                 or ``None`` to include all records.
-            converter: Optional callable applied to each decoded record.
-                Exceptions from the callable propagate to the caller.
+            converter: Optional callable applied to each decoded record, after
+                localization when requested. Exceptions from the callable
+                propagate to the caller.
 
         Returns:
             Matching ``(key, record)`` pairs in key order; records are converted
             when a converter is supplied.
 
         Raises:
-            ValueError: If ``published`` is invalid or the selected dataset
-                does not declare a publication attribute.
+            ValueError: If ``localized`` or ``published`` is invalid, or the
+                selected dataset does not declare a publication attribute.
             ReleaseNotFoundError: If no current release exists or the selected
                 release is not retained.
             DatasetNotFoundError: If the dataset is absent from the snapshot.
             ReleaseIntegrityError: If stored record or metadata is corrupt.
         """
-        records = queries.get_records(
-            self, dataset, release=release, published=published
-        )
+        if localized is None:
+            records = queries.get_records(
+                self, dataset, release=release, published=published
+            )
+        else:
+            language = normalize_localized_language(localized)
+            release_id = queries.resolve_release_id(self, release)
+            records = queries.get_records(
+                self, dataset, release=release_id, published=published
+            )
+            plan = self._prepare_localization_plan(dataset, release_id, language)
+            records = [
+                (
+                    key,
+                    self._apply_localization(
+                        plan,
+                        record,
+                        release_id=release_id,
+                        dataset=dataset,
+                        record_key=key,
+                    ),
+                )
+                for key, record in records
+            ]
         if converter is None:
             return records
         return [(key, converter(record)) for key, record in records]
@@ -602,6 +696,7 @@ class SdeDatabase:
         dataset: str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         limit: int = 100,
         offset: int = 0,
         published: bool | None = None,
@@ -614,6 +709,7 @@ class SdeDatabase:
         dataset: str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         limit: int = 100,
         offset: int = 0,
         published: bool | None = None,
@@ -626,6 +722,7 @@ class SdeDatabase:
         dataset: str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         limit: int = 100,
         offset: int = 0,
         published: bool | None = None,
@@ -637,6 +734,7 @@ class SdeDatabase:
         dataset: str,
         *,
         release: str | None = None,
+        localized: str | LocalizedLanguage | None = None,
         limit: int = 100,
         offset: int = 0,
         published: bool | None = None,
@@ -653,33 +751,64 @@ class SdeDatabase:
         Args:
             dataset: Dataset name.
             release: Retained release ID, or ``None`` for current.
+            localized: Optional language code. Matching fields use that
+                translation, then English; a missing value becomes ``None``
+                for optional fields or ``"NotAvailable"`` for required fields.
             limit: Maximum number of records to return.
             offset: Number of matching ordered records to skip.
             published: ``True`` or ``False`` to filter by publication status,
                 or ``None`` to include all records.
-            converter: Optional callable applied to each decoded record.
-                Exceptions from the callable propagate to the caller.
+            converter: Optional callable applied to each decoded record, after
+                localization when requested. Exceptions from the callable
+                propagate to the caller.
 
         Returns:
             A list of ``(key, record)`` pairs; records are converted when a
             converter is supplied.
 
         Raises:
-            ValueError: If pagination or ``published`` is invalid, or the
-                selected dataset does not declare a publication attribute.
+            ValueError: If ``localized``, pagination, or ``published`` is
+                invalid, or the selected dataset does not declare a
+                publication attribute.
             ReleaseNotFoundError: If no current release exists or the selected
                 release is not retained.
             DatasetNotFoundError: If the dataset is absent from the snapshot.
             ReleaseIntegrityError: If stored record or metadata is corrupt.
         """
-        records = queries.get_paged_records(
-            self,
-            dataset,
-            release=release,
-            limit=limit,
-            offset=offset,
-            published=published,
-        )
+        if localized is None:
+            records = queries.get_paged_records(
+                self,
+                dataset,
+                release=release,
+                limit=limit,
+                offset=offset,
+                published=published,
+            )
+        else:
+            language = normalize_localized_language(localized)
+            release_id = queries.resolve_release_id(self, release)
+            records = queries.get_paged_records(
+                self,
+                dataset,
+                release=release_id,
+                limit=limit,
+                offset=offset,
+                published=published,
+            )
+            plan = self._prepare_localization_plan(dataset, release_id, language)
+            records = [
+                (
+                    key,
+                    self._apply_localization(
+                        plan,
+                        record,
+                        release_id=release_id,
+                        dataset=dataset,
+                        record_key=key,
+                    ),
+                )
+                for key, record in records
+            ]
         if converter is None:
             return records
         return [(key, converter(record)) for key, record in records]

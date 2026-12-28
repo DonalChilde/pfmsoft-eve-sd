@@ -14,7 +14,7 @@ from typing import Annotated
 
 import typer
 
-from pfmsoft.eve_sd import SdeDatabase
+from pfmsoft.eve_sd import LocalizedLanguage, SdeDatabase
 from pfmsoft.eve_sd.cli.model_generation import FORMAT_HELP, generate_models
 from pfmsoft.eve_sd.cli.output import (
     DEFAULT_INDENT,
@@ -311,13 +311,21 @@ def get(
     ],
     db: DatabaseOption = None,
     release: ReleaseOption = None,
+    localized: Annotated[
+        LocalizedLanguage | None,
+        typer.Option(
+            "--localized",
+            help="Select a language; fall back to English, then None or NotAvailable.",
+        ),
+    ] = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
     """Fetch one record using the dataset's declared integer or string key.
 
     The CLI parses the text key according to the selected dataset schema. A
-    missing record is an error with a nonzero exit; only the record object is
-    written to stdout on success.
+    missing record is an error with a nonzero exit. ``--localized`` replaces
+    schema-identified localized objects with the selected language, falling
+    back to English. Only the record object is written to stdout on success.
 
     Raises:
         typer.Exit: If the record is missing.
@@ -327,7 +335,9 @@ def get(
         SdeDatabase.open(_resolve_database_path(ctx, db)) as database,
     ):
         typed_key = _parse_key(database, dataset=dataset, key=key, release=release)
-        record = database.get_record(dataset, typed_key, release=release)
+        record = database.get_record(
+            dataset, typed_key, release=release, localized=localized
+        )
         if record is None:
             typer.echo(
                 f"Error: Record {typed_key!r} is not present in dataset {dataset!r}.",
@@ -343,6 +353,13 @@ def records(
     dataset: DatasetOption,
     db: DatabaseOption = None,
     release: ReleaseOption = None,
+    localized: Annotated[
+        LocalizedLanguage | None,
+        typer.Option(
+            "--localized",
+            help="Select a language; fall back to English, then None or NotAvailable.",
+        ),
+    ] = None,
     limit: Annotated[
         int, typer.Option("--limit", help="Maximum records to return.", min=1)
     ] = 100,
@@ -356,7 +373,9 @@ def records(
     Each pair is a two-element JSON array containing the key and record.
     Keys are sorted by SQLite according to their declared integer or string
     type. ``limit`` must be positive and ``offset`` non-negative; both must
-    fit in SQLite's signed 64-bit integer range.
+    fit in SQLite's signed 64-bit integer range. ``--localized`` replaces
+    schema-identified localized objects with the selected language, falling
+    back to English.
     """
     with (
         report_errors(),
@@ -364,7 +383,11 @@ def records(
     ):
         write_json(
             database.get_paged_records(
-                dataset, release=release, limit=limit, offset=offset
+                dataset,
+                release=release,
+                localized=localized,
+                limit=limit,
+                offset=offset,
             ),
             indent=indent,
         )
