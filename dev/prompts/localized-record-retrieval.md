@@ -1,15 +1,68 @@
 # Plan: localized record retrieval
 
+## Assumptions
+
+These patterns can be assumed to be true.
+
+The schema for a Localized field is
+
+```json
+{
+    "Localized": {
+      "type": "object",
+      "properties": {
+        "de": {
+          "type": "string"
+        },
+        "en": {
+          "type": "string"
+        },
+        "es": {
+          "type": "string"
+        },
+        "fr": {
+          "type": "string"
+        },
+        "ja": {
+          "type": "string"
+        },
+        "ko": {
+          "type": "string"
+        },
+        "ru": {
+          "type": "string"
+        },
+        "zh": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "en"
+      ]
+    }
+  }
+```
+
+The language codes represent the currently supported languages. The addition of more languages in the future will require a code update.
+
+Required Localized fields should fall back to the `en` value if the desired
+value is missing, and `NotAvailable` if the `en` value is missing. A required
+Localized object should never be missing. This is an upstream data expectation,
+not a reason to validate required properties during retrieval.
+
+
 ## Status and goal
 
 This is a draft implementation prompt, not an implemented feature. Add an
 opt-in `localized` selector to record retrieval from both `SdeDatabase` and
 `SdeFileStore`. It selects a language from each localized field and replaces
 the localized object in the returned record with the selected string. If that
-language is unavailable, use `en`. A missing optional localized field is
-included as `None` in Python or `null` in JSON. If a required localized value
-cannot fall back to `en`, return the literal string `"NotAvailable"` and log
-the unexpected condition for developer follow-up.
+translation is absent, use `en`. Leave absent localized properties absent; do
+not add missing properties or parent objects. If a present optional localized
+object has neither the selected translation nor `en`, replace it with `None`
+in Python or `null` in JSON. If a required localized value cannot fall back to
+`en`, return the literal string `"NotAvailable"` and log the unexpected
+condition for developer follow-up.
 
 Expose the selector on the database record-reading CLI commands as well as the
 Python APIs. Existing reads without a selector must remain unchanged.
@@ -68,14 +121,27 @@ eve-sd db records --dataset types --localized fr
   preserves all current return shapes, conversion behavior, error behavior,
   ordering, filtering, and lazy iteration.
 - For a present localized object, select the requested language if available;
-  otherwise select `en`. Include an absent optional localized property in the
-  result with the value `None` (JSON `null`).
+  otherwise select `en`. Traverse only values that are present in the record.
+  Leave absent localized properties absent, including absent properties in
+  existing parent objects. Do not create absent parent objects or properties.
 - If a present optional localized field has neither the selected language nor
   `en`, return `None` and log the unexpected condition. If a required
   localized value cannot be selected or fall back to `en`, return the literal
   string `"NotAvailable"` in both Python and JSON and log it. Do not log
   normal absence of an optional property or normal fallback to `en` as an
   error.
+- Use the selected release's schema to locate localized values and traverse
+  nested objects, arrays, and schema-described mappings. Do not infer
+  localization from record keys or validate the record against the schema.
+  At a schema-identified `Localized` value, require an object and require the
+  translation being used to be a string. A present `null` or other non-object
+  value, or a present non-string translation being used, is a conversion
+  error; do not treat invalid present values as missing translations. Do not
+  validate unused translations or unrelated record fields. Report conversion
+  errors using the existing backend-specific integrity errors:
+  `ReleaseIntegrityError` for database reads and `FileStoreIntegrityError` for
+  file-store reads. Include the selected release, dataset, record key or file
+  line when available, and field path.
 - Use the project's logging conventions and provide enough context for
   developer follow-up: selected release, dataset, record key or file line when
   available, field path, and requested language. Keep logs out of CLI JSON
@@ -86,7 +152,8 @@ eve-sd db records --dataset types --localized fr
   than falling back to `en` for an invalid selector. Accept these exact string
   values as shown in the Python examples and support enum members. Use the
   enum with Typer so CLI help displays the choices; keep API validation and
-  CLI choices consistent and document both.
+  CLI choices consistent and document both. Export the enum from the
+  package-level public API so callers can pass its members.
 - Recognize localized values from the **selected release's schema**, not by
   guessing from keys such as `en` or a property name. Preserve unrelated maps
   and fields, including other objects that happen to contain language-like
@@ -101,60 +168,58 @@ eve-sd db records --dataset types --localized fr
   shape and generally cannot be combined with this option; custom converters
   must accept the localized shape. Preserve converter exception semantics for
   each backend.
-- Pin the release once per operation, including the file-store iterator, so
-  schema and data cannot come from different snapshots if the current release
-  changes. Respect existing retention and iterator lifetime constraints.
+- Pin the file-store iterator's release when iteration first begins, then use
+  that release for both schema and data reads. Because the iterator is lazy,
+  changes before its first advance may affect which release it selects. Do not
+  add locking or mutation detection; document that callers must not update the
+  file store while an iterator is in use.
 - Prepare schema traversal once per read operation, not once per record.
   Preserve bounded-memory file-store iteration; avoid changing the database
   query's filtering, pagination, or result ordering.
 - Do not add a store CLI record-reading command, change storage formats, modify
   persisted records, or introduce general JSON Schema validation.
 
-## Decisions to settle before implementation
+## Implementation constraints
 
-Confirm these with the requester rather than guessing:
-
-1. **Explicit null:** decide how a present null behaves when the schema
-   permits it, and how requiredness and nullability interact.
-2. **Malformed values:** define how to handle a non-string selected value,
-   non-string `en`, and non-object localized values. Distinguish an absent
-   translation from an invalid present translation; avoid quietly hiding
-   corruption. The agreed missing-translation behavior above is not an error.
-
-Record the agreed answers in this prompt before implementing. If investigation
-reveals other consequential choices, ask before choosing. Prefer simple,
-fault-tolerant behavior for the observed upstream patterns over speculative
-support for hypothetical schema constructs. Recheck the selected release's
-schemas during implementation and explicitly surface incompatible schema
-changes rather than silently mislocalizing records.
+Do not expand the implementation into general record validation. Prefer
+simple, fault-tolerant behavior for the observed upstream patterns over
+speculative support for hypothetical schema constructs. Recheck the selected
+release's schemas during implementation and explicitly surface incompatible
+schema changes rather than silently mislocalizing records. If investigation
+reveals other consequential choices, ask before choosing.
 
 ## Verification
 
 Use focused, maintained pytest tests with local fixtures for both backends and
 the CLI. Include cases that would fail without the feature:
 
-- Selected language, English fallback, English selected, insertion of absent
-  optional fields as `None`, and the agreed explicit-null behavior.
+- Selected language, English fallback, English selected, preservation of
+  absent optional localized properties and parent objects, and conversion of
+  a present optional localized object with no usable translation to `None`.
 - Missing translations produce `"NotAvailable"` for required fields and
   `None` for present optional fields, with actionable logs; normal optional
   omission and English fallback are not logged as errors. Check JSON `null`
   and `"NotAvailable"` representations as well as Python values.
 - Localized references in nested structures, arrays and mappings, plus an
   unrelated language-shaped object that must not be changed.
-- Malformed translations and actionable errors; exact language-code
-  validation in Python and CLI, enum inputs, and CLI help displaying choices.
+- Invalid values at localized conversion sites raise the backend-specific
+  integrity errors with actionable context, without validating unrelated
+  record fields; exact language-code validation in Python and CLI, enum inputs,
+  and CLI help displaying choices.
 - Every database retrieval method, file-store streaming and iterator closure,
   and CLI `get`/`records` output and error handling.
 - Current and explicitly retained releases with different schemas, including
-  reused content and a current-release change during iteration.
+  reused content. Do not test concurrent store mutation; callers must keep the
+  store unchanged while an iterator is in use.
 - A custom converter receiving the localized shape, converter error behavior,
   and unchanged unlocalized reads and converters.
 
 Document the selector, fallback, optional-field decisions, output shape,
-converter compatibility, errors, and examples in the directly affected API and
-CLI documentation. Update the changelog according to the project's workflow.
-Run focused tests and relevant lint/format checks without implicitly installing
-or syncing dependencies; ask first if a dependency change is needed.
+converter compatibility, errors, examples, and file-store iterator lifetime
+and no-update warning in the directly affected API and CLI documentation.
+Update the changelog according to the project's workflow. Run focused tests and
+relevant lint/format checks without implicitly installing or syncing
+dependencies; ask first if a dependency change is needed.
 
 ## Suggested follow-up: localized model generation
 
