@@ -575,7 +575,7 @@ def test_localized_generation_rejects_unsupported_requests(tmp_path: Path) -> No
             database.generate_models(
                 output=output,
                 formats=("msgspec",),
-                localized="de",  # pyright: ignore[reportArgumentType]
+                localized=cast(bool, "de"),
             )
     assert not output.exists()
 

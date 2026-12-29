@@ -113,7 +113,7 @@ def test_database_localizes_records_and_preserves_optional_absence(
             },
             "unrelated": {"en": "Keep this map"},
         }
-        assert "subtitle" not in cast(dict[str, object], record)
+        assert "subtitle" not in record
 
         records = database.get_records("types", localized="de")
         assert records == [

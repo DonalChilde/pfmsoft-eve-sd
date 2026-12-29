@@ -45,6 +45,10 @@ dev = [
 ]
 
 
+[tool.ty.environment]
+# Also resolves imports for files with PEP 723 script headers, such as snippet tests.
+python = ".venv"
+
 [tool.pytest.ini_options]
 pythonpath = "src"
 log_file = "dev/pytest-logs/tests.log"
