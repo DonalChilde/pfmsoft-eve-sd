@@ -1,6 +1,7 @@
 # Localized model generation
 
-Status: planned. Not implemented.
+Status: completed. Implementation added one option beyond this plan:
+`--exercise-language`, which sets the exercise language from the CLI.
 
 Follows [localized record retrieval](localized-record-retrieval.md), which is
 implemented.

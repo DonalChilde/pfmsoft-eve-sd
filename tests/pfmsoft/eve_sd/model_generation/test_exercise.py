@@ -16,6 +16,7 @@ import pytest
 
 from pfmsoft.eve_sd import (
     FileStoreExerciseSource,
+    LocalizedLanguage,
     ModelExerciseError,
     ModelExerciseFailure,
     ModelExerciseOptions,
@@ -44,6 +45,40 @@ from tests.pfmsoft.eve_sd.model_generation.test_generator import (
 from tests.pfmsoft.eve_sd.model_generation.test_generator import (
     imported_database as imported_database,  # noqa: PLC0414 - Pytest fixture re-export.
 )
+from tests.pfmsoft.eve_sd.test_localization import (
+    _write_localized_release,  # pyright: ignore[reportPrivateUsage]
+)
+
+
+@pytest.mark.parametrize("backend", ["sqlite", "file_store"])
+def test_exercise_localized_models(backend: str, tmp_path: Path) -> None:
+    """Localized exercising compares localized reads and keeps a separate report."""
+    release = _write_localized_release(tmp_path)
+    source: SdeDatabase | SdeFileStore = (
+        SdeDatabase.init(tmp_path / "sde.db", tenant="test")
+        if backend == "sqlite"
+        else SdeFileStore.init(tmp_path / "store", tenant="test")
+    )
+    source.sync(release)
+    try:
+        result = source.generate_models(
+            output=tmp_path / "generated",
+            formats=("typeddict", "dataclass", "msgspec"),
+            localized=True,
+            exercise=ModelExerciseOptions(language=LocalizedLanguage.DE),
+        )
+    finally:
+        if isinstance(source, SdeDatabase):
+            source.close()
+
+    report = result.exercise_report
+    assert report is not None and report.success
+    assert report.localized == "de"
+    assert [trial.record_count for trial in report.trials] == [3, 3, 3]
+    assert result.exercise_report_path == (
+        tmp_path / "generated" / "model-exercise-localized.json"
+    )
+    assert not (tmp_path / "generated" / "model-exercise.json").exists()
 
 
 def test_exercise_verifies_all_formats_and_persists_report(
@@ -65,7 +100,7 @@ def test_exercise_verifies_all_formats_and_persists_report(
     assert report is not None and report.success
     assert result.exercise_report_path is not None
     saved = json.loads(result.exercise_report_path.read_text(encoding="utf-8"))
-    assert saved["schema_version"] == 2
+    assert saved["schema_version"] == 3
     assert saved["source"]["kind"] == "sqlite"
     assert saved["source"]["sqlite_version"]
     assert isinstance(report.source, SQLiteExerciseSource)
@@ -821,7 +856,7 @@ def test_file_store_generates_and_exercises_models(
 
     report = result.exercise_report
     assert report is not None and report.success
-    assert report.schema_version == 2
+    assert report.schema_version == 3
     assert isinstance(report.source, FileStoreExerciseSource)
     assert report.source.format_version == 1
     assert report.source.asset_hashes == store.dataset_hashes()

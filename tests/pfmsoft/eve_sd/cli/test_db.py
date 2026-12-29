@@ -24,6 +24,7 @@ from tests.pfmsoft.eve_sd.database.test_queries import (  # pyright: ignore[repo
 from tests.pfmsoft.eve_sd.test_localization import (
     LOCALIZED_RECORDS,
     LOCALIZED_SCHEMA,
+    _write_localized_release,  # pyright: ignore[reportPrivateUsage]
 )
 
 runner = CliRunner()
@@ -363,6 +364,40 @@ def test_models_command_exercises_selected_dataset(
     assert len(data["exercise_report"]["trials"]) == 4
     assert Path(data["exercise_report_path"]).is_file()
     assert "Exercising" in result.stderr
+
+
+def test_models_command_generates_and_exercises_localized_models(
+    database_path: Path, tmp_path: Path
+) -> None:
+    """Localized flags select localized packages and the exercise language."""
+    release = _write_localized_release(tmp_path)
+    with SdeDatabase.open(database_path) as database:
+        database.sync(release)
+    output = tmp_path / "generated"
+    args = [
+        "db",
+        "models",
+        "--db",
+        str(database_path),
+        "--to",
+        str(output),
+        "--format",
+        "msgspec",
+        "--exercise",
+        "--exercise-language",
+        "de",
+    ]
+
+    rejected = runner.invoke(app, args)
+    assert rejected.exit_code != 0
+    assert "--localized" in rejected.stderr
+    assert not output.exists()
+
+    result = runner.invoke(app, [*args, "--localized"])
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert data["exercise_report"]["localized"] == "de"
+    assert (output / "eve_sde_msgspec_localized" / "models.py").is_file()
 
 
 def test_models_command_reports_collected_exercise_failures(

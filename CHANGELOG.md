@@ -14,15 +14,21 @@
 
 ### Whats Changed in UNRELEASED
 
-Added schema-guided localized reads for SQLite and file-store records.
+Added schema-guided localized reads for SQLite and file-store records, and
+generated models that match them.
 
 ### Added
 
 - Added language selection to SQLite record queries, file-store iteration, and
   the `db get` and `db records` commands.
+- Added localized model generation through `generate_models(localized=True)`
+  and the `--localized` option of `db models` and `store models`. Exercising
+  these models can select a language with `--exercise-language`.
 
 ### Changed
 
+- Model exercise reports now use `schema_version` 3 and include a `localized`
+  field.
 - Generated submodel, enum, and literal type names now start with an uppercase
   letter, such as `Types_Status` instead of `types_Status`. Update code that
   imports the old names.

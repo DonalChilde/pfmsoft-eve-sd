@@ -13,6 +13,8 @@ from pfmsoft.eve_sd.model_generation.models import (
     ModelExerciseOptions,
     ModelFormat,
     ModelGenerationResult,
+    exercise_report_name,
+    model_package_name,
 )
 from pfmsoft.eve_sd.model_generation.render import render_converters, render_models
 from pfmsoft.eve_sd.model_generation.schema import SchemaParser
@@ -74,11 +76,14 @@ def generate_models(
     release: str | None,
     overwrite: bool,
     exercise: ModelExerciseOptions | None = None,
+    localized: bool = False,
 ) -> ModelGenerationResult:
     """Render and write self-contained packages for a retained release."""
     start = perf_counter()
+    if not isinstance(localized, bool):
+        raise TypeError("localized must be True or False.")
     if exercise is not None:
-        report_path = output / "model-exercise.json"
+        report_path = output / exercise_report_name(localized=localized)
         if report_path.resolve().is_relative_to(database.path.resolve()):
             raise ValueError(
                 "The exercise report must not be written inside the source "
@@ -116,10 +121,10 @@ def generate_models(
         dataset: database.get_schema(dataset, release=release_id)
         for dataset in selected
     }
-    parsed = SchemaParser(schemas).parse()
+    parsed = SchemaParser(schemas, localized=localized).parse()
     files: dict[Path, str] = {}
     for format_name in selected_formats:
-        package = output / f"eve_sde_{format_name}"
+        package = output / model_package_name(format_name, localized=localized)
         files[package / "__init__.py"] = '"""Generated SDE model package."""\n'
         files[package / "models.py"] = _format_source(
             render_models(
@@ -189,5 +194,6 @@ def generate_models(
             options=exercise,
             generation_seconds=perf_counter() - start,
             overwrite=overwrite,
+            localized=localized,
         )
     return result

@@ -6,8 +6,23 @@ from typing import Literal
 
 import msgspec
 
+from pfmsoft.eve_sd.localization import (
+    LocalizedLanguage,
+    normalize_localized_language,
+)
+
 ModelFormat = Literal["typeddict", "dataclass", "msgspec"]
 """Supported generated model package formats."""
+
+
+def exercise_report_name(*, localized: bool) -> str:
+    """Return the report filename for raw or localized model exercising."""
+    return f"model-exercise{'-localized' if localized else ''}.json"
+
+
+def model_package_name(format_name: ModelFormat, *, localized: bool) -> str:
+    """Return the generated package name for a format."""
+    return f"eve_sde_{format_name}{'_localized' if localized else ''}"
 
 
 class SQLiteExerciseSource(msgspec.Struct, tag="sqlite", tag_field="kind"):
@@ -32,14 +47,29 @@ type ModelExerciseSource = SQLiteExerciseSource | FileStoreExerciseSource
 
 @dataclass(frozen=True, slots=True)
 class ModelExerciseOptions:
-    """Opt into complete dataset retrieval and verification after generation."""
+    """Opt into complete dataset retrieval and verification after generation.
+
+    Attributes:
+        repeats: Number of complete trials per dataset.
+        language: Language used when exercising localized models. Ignored for
+            default models.
+    """
 
     repeats: int = 1
+    language: LocalizedLanguage = LocalizedLanguage.EN
 
     def __post_init__(self) -> None:
-        """Reject repeat counts that cannot describe complete trials."""
+        """Reject invalid repeat counts and normalize the language.
+
+        Raises:
+            TypeError: If ``language`` is not a string.
+            ValueError: If ``repeats`` or ``language`` is unsupported.
+        """
         if type(self.repeats) is not int or self.repeats < 1:
             raise ValueError("Exercise repeats must be a positive integer.")
+        object.__setattr__(
+            self, "language", normalize_localized_language(self.language)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +130,8 @@ class ModelExerciseReport:
     trials: tuple[ModelExerciseTrial, ...]
     failures: tuple[ModelExerciseFailure, ...]
     summaries: tuple[ModelExerciseSummary, ...]
+    localized: LocalizedLanguage | None = None
+    """Language exercised, or ``None`` for default models."""
 
 
 @dataclass(frozen=True, slots=True)

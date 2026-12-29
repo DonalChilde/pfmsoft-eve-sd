@@ -403,6 +403,7 @@ class SdeDatabase:
         release: str | None = None,
         overwrite: bool = False,
         exercise: ModelExerciseOptions | None = None,
+        localized: bool = False,
     ) -> ModelGenerationResult:
         """Generate model packages for the selected retained release.
 
@@ -413,12 +414,15 @@ class SdeDatabase:
             release: Retained release ID, or ``None`` for current.
             overwrite: Whether to replace existing generated target files.
             exercise: Optional full-dataset timing and verification settings.
+            localized: Generate ``_localized`` packages that match the records
+                returned by localized reads, for any language.
 
         Returns:
             The resolved release, formats, generated paths, and optional exercise report.
 
         Raises:
             ValueError: If generation inputs are invalid or exercising cannot safely start.
+            TypeError: If ``localized`` is not a bool.
             FileExistsError: If a target already exists and overwrite is false,
                 or a generated package directory is a symbolic link.
             OSError: If the output cannot be written.
@@ -436,6 +440,7 @@ class SdeDatabase:
             release=release,
             overwrite=overwrite,
             exercise=exercise,
+            localized=localized,
         )
 
     def count(
@@ -673,19 +678,14 @@ class SdeDatabase:
                 self, dataset, release=release_id, published=published
             )
             plan = self._prepare_localization_plan(dataset, release_id, language)
-            records = [
-                (
-                    key,
-                    self._apply_localization(
-                        plan,
-                        record,
-                        release_id=release_id,
-                        dataset=dataset,
-                        record_key=key,
-                    ),
+            for key, record in records:
+                self._apply_localization(
+                    plan,
+                    record,
+                    release_id=release_id,
+                    dataset=dataset,
+                    record_key=key,
                 )
-                for key, record in records
-            ]
         if converter is None:
             return records
         return [(key, converter(record)) for key, record in records]
@@ -796,19 +796,14 @@ class SdeDatabase:
                 published=published,
             )
             plan = self._prepare_localization_plan(dataset, release_id, language)
-            records = [
-                (
-                    key,
-                    self._apply_localization(
-                        plan,
-                        record,
-                        release_id=release_id,
-                        dataset=dataset,
-                        record_key=key,
-                    ),
+            for key, record in records:
+                self._apply_localization(
+                    plan,
+                    record,
+                    release_id=release_id,
+                    dataset=dataset,
+                    record_key=key,
                 )
-                for key, record in records
-            ]
         if converter is None:
             return records
         return [(key, converter(record)) for key, record in records]

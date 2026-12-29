@@ -54,7 +54,7 @@ def _types(model_type: ModelType) -> Iterator[ModelType]:
 
 def _annotation(value: ModelType, format_name: str) -> str:
     match value.kind:
-        case "string":
+        case "string" | "localized":
             return "str"
         case "integer":
             return "int"
@@ -131,6 +131,7 @@ def render_models(
     if format_name in ("dataclass", "msgspec"):
         primitive_names = {
             "string": {"str"},
+            "localized": {"str"},
             "integer": {"int"},
             "number": {"int", "float"},
             "boolean": {"bool"},
@@ -155,7 +156,7 @@ def render_models(
                         f"a generated {format_name} type or helper."
                     )
     lines = _module_docstring(
-        "Generated SDE record models.",
+        f"Generated {'localized ' if schema.localized else ''}SDE record models.",
         format_name=format_name,
         release_id=release_id,
         build_number=build_number,
@@ -323,6 +324,29 @@ _CONVERTER_COLLECTION_HELPERS = """
 """
 
 
+_LOCALIZED_CHECK = """    if spec[0] == "localized":
+        if not isinstance(value, str):
+            raise ValueError(f"{path}: expected a localized string")
+        return value
+"""
+
+
+def _converter_helpers(schema: ModelSchema) -> str:
+    """Return the object converter, checking localized strings when present."""
+    helpers = _CONVERTER_HELPERS.strip("\n")
+    if not any(
+        node.kind == "localized"
+        for model in schema.models
+        for field in model.fields
+        for node in _types(field.type)
+    ):
+        return helpers
+    # Check before the None shortcut: a localized string is never None unless
+    # its spec is nullable.
+    none_check = "    if value is None:\n"
+    return helpers.replace(none_check, _LOCALIZED_CHECK + none_check, 1)
+
+
 def render_converters(
     schema: ModelSchema,
     format_name: str,
@@ -333,7 +357,7 @@ def render_converters(
 ) -> str:
     """Render dataset-named conversion functions for one format."""
     lines = _module_docstring(
-        "Generated SDE record converters.",
+        f"Generated {'localized ' if schema.localized else ''}SDE record converters.",
         format_name=format_name,
         release_id=release_id,
         build_number=build_number,
@@ -372,7 +396,7 @@ def render_converters(
         lines += [")", "", ""]
         lines += ["def _build(name: str, values: dict[str, object]) -> object:"]
         lines += ["    return getattr(models, name)(**values)"]
-        lines += ["", _CONVERTER_HELPERS.strip("\n")]
+        lines += ["", _converter_helpers(schema)]
         lines += [_CONVERTER_ENUM_HELPER.strip("\n")]
         lines += [_CONVERTER_COLLECTION_HELPERS.strip("\n"), ""]
 

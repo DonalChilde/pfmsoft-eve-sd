@@ -7,10 +7,17 @@ import typer
 from pfmsoft.eve_sd.cli.output import write_json
 from pfmsoft.eve_sd.database import SdeDatabase
 from pfmsoft.eve_sd.file_store import SdeFileStore
+from pfmsoft.eve_sd.localization import normalize_localized_language
 from pfmsoft.eve_sd.model_generation import ModelExerciseOptions, ModelFormat
 
 FORMAT_HELP = (
     "Model format: typeddict, dataclass, or msgspec; repeat for multiple formats."
+)
+LOCALIZED_HELP = (
+    "Write *_localized packages that match records read with a selected language."
+)
+EXERCISE_LANGUAGE_HELP = (
+    "Language to exercise (default: en); requires --exercise and --localized."
 )
 
 
@@ -24,14 +31,19 @@ def generate_models(
     overwrite: bool,
     exercise: bool,
     exercise_repeat: int | None,
+    localized: bool,
+    exercise_language: str | None,
     indent: int,
 ) -> None:
     """Generate models and write the same JSON result for either backend."""
     if exercise_repeat is not None and not exercise:
         raise ValueError("--exercise-repeat requires --exercise.")
+    if exercise_language is not None and not (exercise and localized):
+        raise ValueError("--exercise-language requires --exercise and --localized.")
     options = (
         ModelExerciseOptions(
-            repeats=exercise_repeat if exercise_repeat is not None else 1
+            repeats=exercise_repeat if exercise_repeat is not None else 1,
+            language=normalize_localized_language(exercise_language or "en"),
         )
         if exercise
         else None
@@ -52,6 +64,7 @@ def generate_models(
         release=release,
         overwrite=overwrite,
         exercise=options,
+        localized=localized,
     )
     payload: dict[str, object] = {
         "release_id": result.release_id,

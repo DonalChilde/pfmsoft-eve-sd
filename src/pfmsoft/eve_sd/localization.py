@@ -66,9 +66,40 @@ class _SchemaNode:
     required: frozenset[str] = frozenset()
     items: _SchemaNode | None = None
     additional: _SchemaNode | None = None
+    # Set by _mark_localized once the whole (possibly recursive) graph exists.
+    localized: bool = field(init=False, default=False)
+    localized_properties: tuple[tuple[str, _SchemaNode, bool], ...] = field(
+        init=False, default=()
+    )
 
     def __post_init__(self) -> None:
         self.properties = {}
+
+
+type _Path = tuple[str | int, ...]
+
+
+@dataclass(slots=True)
+class _RecordContext:
+    """Identify a record in messages, formatting only when one is needed."""
+
+    release_id: str
+    dataset: str
+    language: LocalizedLanguage
+    record_key: int | str | None
+    line_number: int | None
+
+    def __str__(self) -> str:
+        details = [
+            f"release {self.release_id!r}",
+            f"dataset {self.dataset!r}",
+            f"language {self.language.value!r}",
+        ]
+        if self.record_key is not None:
+            details.append(f"record {self.record_key!r}")
+        if self.line_number is not None:
+            details.append(f"line {self.line_number}")
+        return ", ".join(details)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,28 +118,36 @@ class LocalizationPlan:
         record_key: int | str | None = None,
         line_number: int | None = None,
     ) -> dict[str, object]:
-        """Transform only schema-identified localized values in one record."""
-        context = _context(
-            release_id=release_id,
-            dataset=dataset,
-            language=self.language,
-            record_key=record_key,
-            line_number=line_number,
-        )
-        result = _apply_node(
-            self.root,
-            record,
-            language=self.language,
-            required=False,
-            path="$",
-            context=context,
-        )
-        if not _is_json_object(result):
+        """Replace schema-identified localized values in one record, in place.
+
+        Only branches whose schema can contain localized values are visited. Pass
+        a freshly decoded record; it can be partly changed if an error is raised.
+
+        Returns:
+            The same record object.
+
+        Raises:
+            LocalizationError: If the record is not an object or a localized value
+                is malformed.
+        """
+        result: object = record
+        if self.root.localized:
+            result = _apply_node(
+                self.root,
+                record,
+                language=self.language,
+                required=False,
+                path=(),
+                context=_RecordContext(
+                    release_id, dataset, self.language, record_key, line_number
+                ),
+            )
+        if result is not record or not isinstance(cast(object, record), dict):
             raise LocalizationError(
                 f"Record for dataset {dataset!r} in release {release_id!r} "
                 "is not an object."
             )
-        return result
+        return record
 
 
 def prepare_localization(
@@ -120,7 +159,45 @@ def prepare_localization(
     references: dict[str, _SchemaNode] = {}
     compiled = _compile_node(schema, schema, references)
     _copy_node(root, compiled)
+    _mark_localized(root)
     return LocalizationPlan(language=language, root=root)
+
+
+def _mark_localized(root: _SchemaNode) -> None:
+    """Flag the nodes that can reach a localized value."""
+    nodes: dict[int, _SchemaNode] = {}
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        if id(node) not in nodes:
+            nodes[id(node)] = node
+            pending.extend(_children(node))
+
+    # Repeat until stable because recursive schemas make the graph cyclic.
+    changed = True
+    while changed:
+        changed = False
+        for node in nodes.values():
+            if not node.localized and (
+                node.kind == "localized"
+                or any(child.localized for child in _children(node))
+            ):
+                node.localized = changed = True
+
+    for node in nodes.values():
+        node.localized_properties = tuple(
+            (name, child, name in node.required)
+            for name, child in node.properties.items()
+            if child.localized
+        )
+
+
+def _children(node: _SchemaNode) -> list[_SchemaNode]:
+    children = list(node.properties.values())
+    children.extend(
+        child for child in (node.items, node.additional) if child is not None
+    )
+    return children
 
 
 def _compile_node(
@@ -306,9 +383,13 @@ def _apply_node(
     *,
     language: LocalizedLanguage,
     required: bool,
-    path: str,
-    context: str,
+    path: _Path,
+    context: _RecordContext,
 ) -> object:
+    """Localize a value whose node is flagged, mutating its containers.
+
+    Containers are not checked for string keys because decoded JSON guarantees it.
+    """
     match node.kind:
         case "localized":
             return _select_translation(
@@ -318,45 +399,50 @@ def _apply_node(
                 path=path,
                 context=context,
             )
-        case "object":
-            if not _is_json_object(value):
-                return value
-            result: dict[str, object] = {}
-            for key, child_value in value.items():
-                child = node.properties.get(key)
-                child_required = key in node.required
-                if child is None:
-                    child = node.additional
-                    child_required = child is not None
-                result[key] = (
-                    child_value
-                    if child is None
-                    else _apply_node(
-                        child,
-                        child_value,
-                        language=language,
-                        required=child_required,
-                        path=f"{path}.{key}",
-                        context=context,
-                    )
-                )
-            return result
-        case "array":
-            if not _is_json_array(value) or node.items is None:
-                return value
-            return [
-                _apply_node(
+        case "object" if isinstance(value, dict):
+            members = cast(dict[str, object], value)
+            additional = node.additional
+            if additional is not None and additional.localized:
+                # Any member can be localized, so every key must be checked.
+                for key, child_value in members.items():
+                    child = node.properties.get(key)
+                    child_required = key in node.required
+                    if child is None:
+                        child, child_required = additional, True
+                    if child.localized:
+                        members[key] = _apply_node(
+                            child,
+                            child_value,
+                            language=language,
+                            required=child_required,
+                            path=(*path, key),
+                            context=context,
+                        )
+            else:
+                for key, child, child_required in node.localized_properties:
+                    if key in members:
+                        members[key] = _apply_node(
+                            child,
+                            members[key],
+                            language=language,
+                            required=child_required,
+                            path=(*path, key),
+                            context=context,
+                        )
+        case "array" if node.items is not None and isinstance(value, list):
+            elements = cast(list[object], value)
+            for index, item in enumerate(elements):
+                elements[index] = _apply_node(
                     node.items,
                     item,
                     language=language,
                     required=True,
-                    path=f"{path}[{index}]",
+                    path=(*path, index),
                     context=context,
                 )
-                for index, item in enumerate(value)
-            ]
         case _:
-            return value
+            pass
+    return value
 
 
 def _select_translation(
@@ -364,29 +450,30 @@ def _select_translation(
     *,
     language: LocalizedLanguage,
     required: bool,
-    path: str,
-    context: str,
+    path: _Path,
+    context: _RecordContext,
 ) -> str | None:
-    if not _is_json_object(value):
+    if not isinstance(value, dict):
         raise LocalizationError(
-            f"Localized value at {path} in {context} is not an object."
+            f"Localized value at {_format_path(path)} in {context} is not an object."
         )
+    translations = cast(dict[str, object], value)
 
-    requested = value.get(language.value, _MISSING)
+    requested = translations.get(language.value, _MISSING)
     if requested is not _MISSING:
         if not isinstance(requested, str):
             raise LocalizationError(
-                f"Localized value at {path} in {context} has a non-string "
-                f"{language.value!r} translation."
+                f"Localized value at {_format_path(path)} in {context} has a "
+                f"non-string {language.value!r} translation."
             )
         return requested
 
-    english = value.get("en", _MISSING)
+    english = translations.get("en", _MISSING)
     if english is not _MISSING:
         if not isinstance(english, str):
             raise LocalizationError(
-                f"Localized value at {path} in {context} has a non-string "
-                "'en' fallback."
+                f"Localized value at {_format_path(path)} in {context} has a "
+                "non-string 'en' fallback."
             )
         return english
 
@@ -394,7 +481,7 @@ def _select_translation(
     logger.warning(
         "Localized value at %s in %s has no translation for requested language "
         "%r or fallback 'en'; returning %r.",
-        path,
+        _format_path(path),
         context,
         language.value,
         result,
@@ -402,24 +489,10 @@ def _select_translation(
     return result
 
 
-def _context(
-    *,
-    release_id: str,
-    dataset: str,
-    language: LocalizedLanguage,
-    record_key: int | str | None,
-    line_number: int | None,
-) -> str:
-    details = [
-        f"release {release_id!r}",
-        f"dataset {dataset!r}",
-        f"language {language.value!r}",
-    ]
-    if record_key is not None:
-        details.append(f"record {record_key!r}")
-    if line_number is not None:
-        details.append(f"line {line_number}")
-    return ", ".join(details)
+def _format_path(path: _Path) -> str:
+    return "$" + "".join(
+        f"[{part}]" if isinstance(part, int) else f".{part}" for part in path
+    )
 
 
 _MISSING = object()

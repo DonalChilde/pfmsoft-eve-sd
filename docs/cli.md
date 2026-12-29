@@ -55,6 +55,11 @@ preview unless `--apply` is passed; coordinate it with all database queries.
 then English; fields with neither translation become `None` when optional or
 `"NotAvailable"` when required.
 
+`db models` and `store models` accept `--localized` as an on/off flag to
+generate [localized models](models.md#generate-localized-models). With
+`--exercise` and `--localized`, `--exercise-language` selects the language to
+exercise; the default is `en`.
+
 ## File store: `store`
 
 All commands select a directory with `--store PATH`. Unlike SQLite, this

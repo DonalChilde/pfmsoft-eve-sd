@@ -670,8 +670,12 @@ class SdeFileStore:
         release: str | None = None,
         overwrite: bool = False,
         exercise: ModelExerciseOptions | None = None,
+        localized: bool = False,
     ) -> ModelGenerationResult:
-        """Generate models and optionally exercise them against this store."""
+        """Generate models and optionally exercise them against this store.
+
+        Set ``localized`` to model the records that localized reads return.
+        """
         from pfmsoft.eve_sd.model_generation import generate_models
 
         return generate_models(
@@ -682,6 +686,7 @@ class SdeFileStore:
             release=release,
             overwrite=overwrite,
             exercise=exercise,
+            localized=localized,
         )
 
     def rollback(self, *, release: str) -> RollbackResult:

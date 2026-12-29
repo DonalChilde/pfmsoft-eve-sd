@@ -295,5 +295,8 @@ Catch `SdeError` for domain errors, or a more specific exported exception:
 `pfmsoft.eve_sd.errors`, not the package root. Standard exceptions such as
 `ValueError`, `FileExistsError`, and `OSError` can also be raised.
 
+`generate_models` on both `SdeDatabase` and the file store accepts
+`localized=True` to generate [localized models](models.md#generate-localized-models).
+
 `ModelExerciseError` exposes `.result` and `.report`; see
 [model exercise](models.md#exercise-generated-models).

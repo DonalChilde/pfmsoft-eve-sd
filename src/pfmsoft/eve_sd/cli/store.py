@@ -5,7 +5,12 @@ from typing import Annotated
 
 import typer
 
-from pfmsoft.eve_sd.cli.model_generation import FORMAT_HELP, generate_models
+from pfmsoft.eve_sd.cli.model_generation import (
+    EXERCISE_LANGUAGE_HELP,
+    FORMAT_HELP,
+    LOCALIZED_HELP,
+    generate_models,
+)
 from pfmsoft.eve_sd.cli.output import (
     DEFAULT_INDENT,
     IndentOption,
@@ -246,6 +251,13 @@ def models(
             "--exercise-repeat", min=1, help="Trials per dataset; requires --exercise."
         ),
     ] = None,
+    localized: Annotated[
+        bool, typer.Option("--localized", help=LOCALIZED_HELP)
+    ] = False,
+    exercise_language: Annotated[
+        str | None,
+        typer.Option("--exercise-language", help=EXERCISE_LANGUAGE_HELP),
+    ] = None,
     indent: IndentOption = DEFAULT_INDENT,
 ) -> None:
     """Generate model packages for a file-store release.
@@ -256,6 +268,7 @@ def models(
     outside the timers. TypedDict converters are identity casts, not validation.
 
     With --exercise, the command writes model-exercise.json alongside the models.
+    With --localized, the report is model-exercise-localized.json.
     Failed checks produce a nonzero exit while preserving the report and models.
     Timings are exploratory and differ from SQLite's full-list retrieval.
     """
@@ -270,5 +283,7 @@ def models(
             overwrite=overwrite,
             exercise=exercise,
             exercise_repeat=exercise_repeat,
+            localized=localized,
+            exercise_language=exercise_language,
             indent=indent,
         )

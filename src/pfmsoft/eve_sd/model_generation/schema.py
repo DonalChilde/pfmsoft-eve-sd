@@ -9,6 +9,12 @@ from enum import IntEnum
 from typing import cast
 from urllib.parse import unquote
 
+from pfmsoft.eve_sd.localization import (
+    LocalizationError,
+    LocalizedLanguage,
+    prepare_localization,
+)
+
 type JsonObject = dict[str, object]
 type EnumValue = int | str
 
@@ -57,6 +63,10 @@ class ModelSchema:
     enums: tuple[ModelEnum, ...]
     roots: dict[str, str]
     key_types: dict[str, str]
+    localized: bool = False
+
+
+_LOCALIZED_REFERENCE = "#/$defs/Localized"
 
 
 _SUPPORTED = {
@@ -184,9 +194,20 @@ def _signature(
 class SchemaParser:
     """Build model definitions from the selected raw dataset schemas."""
 
-    def __init__(self, schemas: dict[str, JsonObject]) -> None:
-        """Initialize independent dataset schema contexts."""
+    def __init__(
+        self, schemas: dict[str, JsonObject], *, localized: bool = False
+    ) -> None:
+        """Initialize independent dataset schema contexts.
+
+        Args:
+            schemas: Raw schemas keyed by dataset name.
+            localized: Whether to model records returned by localized retrieval.
+
+        Raises:
+            ValueError: If names collide or a schema cannot be localized.
+        """
         self.schemas = schemas
+        self.localized = localized
         self.models: dict[str, Model] = {}
         self.enums: dict[str, ModelEnum] = {}
         self._owners: dict[str, str] = {}
@@ -247,6 +268,12 @@ class SchemaParser:
         """Parse all selected schemas and return deterministic model definitions."""
         key_types: dict[str, str] = {}
         for dataset, schema in sorted(self.schemas.items()):
+            if self.localized:
+                # Reject exactly the schemas that localized retrieval rejects.
+                try:
+                    prepare_localization(schema, LocalizedLanguage.EN)
+                except LocalizationError as error:
+                    raise ValueError(f"{dataset}: {error}") from error
             key = schema.get("x-sde-key")
             properties = _object(schema.get("properties"), dataset, "#/properties")
             if not isinstance(key, str) or key not in properties:
@@ -263,6 +290,8 @@ class SchemaParser:
                 raise ValueError(f"{dataset} #: root schema must be a record object.")
             definitions = _object(schema.get("$defs", {}), dataset, "#/$defs")
             for name, value in sorted(definitions.items()):
+                if self.localized and name == "Localized":
+                    continue
                 self._parse(
                     _object(value, dataset, f"#/$defs/{name}"),
                     dataset,
@@ -275,6 +304,7 @@ class SchemaParser:
             enums=tuple(self.enums[name] for name in sorted(self.enums)),
             roots=dict(sorted(self._roots.items())),
             key_types=key_types,
+            localized=self.localized,
         )
 
     def _parse(
@@ -297,6 +327,8 @@ class SchemaParser:
                     f"{dataset} {path}: unsupported reference declaration."
                 )
             reference = schema["$ref"]
+            if self.localized and reference == _LOCALIZED_REFERENCE:
+                return ModelType("localized")
             target = _object(
                 _pointer(self.schemas[dataset], reference, dataset, path), dataset, path
             )
@@ -519,4 +551,7 @@ class SchemaParser:
                 child_path,
                 (*parts, field_name),
             )
+            if child.kind == "localized" and field_name not in required:
+                # Retrieval returns None when an optional value has no translation.
+                child = ModelType("nullable", args=(child,))
             model.fields.append(ModelField(field_name, child, field_name in required))

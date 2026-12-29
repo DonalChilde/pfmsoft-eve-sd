@@ -101,6 +101,43 @@ Python 3.15 `sentinel("MISSING")` that serializers must handle, including in
 nested objects. Number fields use `int | float`; integer formats `int32` and
 `int64` do not enforce ranges.
 
+## Generate localized models
+
+Localized models match records read with a selected language, such as
+`db.get_record("types", 34, localized="fr")`. The default models match raw
+records. Add `--localized` to the CLI, or `localized=True` to `generate_models`:
+
+```bash
+eve-sd db models --db ./data/sde.db --to ./generated \
+  --format msgspec --localized
+```
+
+Each format produces an `eve_sde_FORMAT_localized` package. It can share an
+output directory with the raw package. One localized package works for every
+language. Pass its converter with the same `localized` argument:
+
+```python
+from pathlib import Path
+
+from eve_sde_msgspec_localized import converters
+from pfmsoft.eve_sd import SdeDatabase
+
+with SdeDatabase.open(Path("./data/sde.db")) as db:
+    record = db.get_record("types", 34, localized="fr", converter=converters.types)
+```
+
+Localized schema positions have these types:
+
+| Position                    | Type                                                        |
+| --------------------------- | ----------------------------------------------------------- |
+| Required property           | `str`                                                       |
+| Optional property           | `str \| None`, and the format can also represent omission   |
+| Array item or mapping value | `str`                                                       |
+
+The `dataclass` and `msgspec` converters reject raw Localized objects. The
+`typeddict` converter does not check values. Generation rejects schemas that
+localized retrieval does not support, such as Localized inside `anyOf`.
+
 ## Exercise generated models
 
 Optionally retrieve and check every record after generating models:
@@ -157,6 +194,15 @@ version, while file-store reports include recorded dataset hashes. It is also
 saved as `model-exercise.json` in the output root, outside the generated
 packages. Existing reports follow `--overwrite` protection, including preflight
 refusal before changing generated files. Report writing is atomic.
+The report has `schema_version` 3 and a `localized` field, which is `null` for
+raw models.
+
+Exercising localized models reads every record with one language. The default
+is `en`. Select another with `--exercise-language fr`, which requires
+`--exercise` and `--localized`, or with `ModelExerciseOptions(language="fr")`.
+Both timed reads include localization. The report records the language and is
+saved as `model-exercise-localized.json`.
+
 Without exercising, no worker is started, no records are read, and both exercise
 result fields are `None`.
 

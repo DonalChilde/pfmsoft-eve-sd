@@ -358,6 +358,44 @@ def test_localization_rejects_localized_values_in_other_type_lists() -> None:
         prepare_localization(schema, LocalizedLanguage.DE)
 
 
+def test_localization_updates_decoded_records_without_copying() -> None:
+    """Records are changed in place, so no second copy of a dataset is built."""
+    plan = prepare_localization(LOCALIZED_SCHEMA, LocalizedLanguage.DE)
+    labels: list[object] = [{"en": "Label", "de": "Etikett"}]
+    record: dict[str, object] = {"id": 1, "nested": {"labels": labels}}
+
+    result = plan.apply(record, release_id="r1", dataset="types")
+
+    assert result is record
+    assert labels == ["Etikett"]
+
+
+@pytest.mark.parametrize("reference_first", [True, False])
+def test_localization_follows_recursive_schemas(reference_first: bool) -> None:
+    """Localized values are found at any depth of a self-referencing schema."""
+    members: list[tuple[str, object]] = [
+        ("child", {"$ref": "#/$defs/Node"}),
+        ("name", {"$ref": "#/$defs/Localized"}),
+    ]
+    if not reference_first:
+        members.reverse()
+    schema: dict[str, object] = {
+        "type": "object",
+        "properties": {"tree": {"$ref": "#/$defs/Node"}},
+        "$defs": {
+            **cast(dict[str, object], LOCALIZED_SCHEMA["$defs"]),
+            "Node": {"type": "object", "properties": dict(members)},
+        },
+    }
+    plan = prepare_localization(schema, LocalizedLanguage.DE)
+
+    assert plan.apply(
+        {"tree": {"child": {"child": {"name": {"en": "Leaf", "de": "Blatt"}}}}},
+        release_id="r1",
+        dataset="types",
+    ) == {"tree": {"child": {"child": {"name": "Blatt"}}}}
+
+
 def test_localized_language_rejects_invalid_selector(tmp_path: Path) -> None:
     """Unsupported or case-mismatched selectors are not treated as fallback."""
     with (

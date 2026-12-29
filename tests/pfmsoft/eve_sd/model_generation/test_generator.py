@@ -13,10 +13,15 @@ from typing import Any, NotRequired, cast, get_args, get_type_hints
 import msgspec
 import pytest
 
-from pfmsoft.eve_sd import SdeDatabase
+from pfmsoft.eve_sd import ModelFormat, SdeDatabase
 from pfmsoft.eve_sd.model_generation.render import render_converters, render_models
 from pfmsoft.eve_sd.model_generation.schema import SchemaParser
 from tests.pfmsoft.eve_sd.database.test_queries import _write_release  # pyright: ignore[reportPrivateUsage]
+from tests.pfmsoft.eve_sd.test_localization import (
+    LOCALIZED_RECORDS,
+    LOCALIZED_SCHEMA,
+    _write_localized_release,  # pyright: ignore[reportPrivateUsage]
+)
 
 
 def test_generation_package_owns_public_types() -> None:
@@ -500,6 +505,79 @@ def test_recursive_object_and_encoded_reference(
     if format_name == "msgspec":
         record: Any = msgspec.convert({"child": {"child": {}}}, type=model_class)
         assert isinstance(record.child.child, model_class)
+
+
+@pytest.mark.parametrize("format_name", ["typeddict", "dataclass", "msgspec"])
+def test_localized_models_match_localized_records(
+    format_name: ModelFormat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Localized packages coexist with default ones and use string annotations."""
+    release = _write_localized_release(tmp_path)
+    output = tmp_path / "generated"
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="test") as database:
+        database.sync(release)
+        raw_result = database.generate_models(output=output, formats=(format_name,))
+        raw_files = {path: path.read_bytes() for path in raw_result.files}
+        result = database.generate_models(
+            output=output, formats=(format_name,), localized=True
+        )
+        package = f"eve_sde_{format_name}_localized"
+        assert {path.parent.name for path in result.files} == {package}
+        assert {path: path.read_bytes() for path in raw_files} == raw_files
+        source = (output / package / "models.py").read_text(encoding="utf-8")
+        assert "Types_Localized" not in source
+
+        monkeypatch.setattr(sys, "path", [str(output), *sys.path])
+        models: Any = importlib.import_module(f"{package}.models")
+        converters: Any = importlib.import_module(f"{package}.converters")
+        root = get_type_hints(models.TypesRecord, include_extras=True)
+        nested = get_type_hints(models.Types_Container, include_extras=True)
+        assert root["title"] is str
+        optional = root["subtitle"]
+        if format_name == "typeddict":
+            (optional,) = get_args(optional)
+        assert {str, types.NoneType} <= set(get_args(optional))
+        assert list[str] in (nested["labels"], *get_args(nested["labels"]))
+        assert dict[str, str] in (nested["aliases"], *get_args(nested["aliases"]))
+
+        records = database.get_records(
+            "types", localized="de", converter=converters.types
+        )
+        assert len(records) == 3
+        if format_name != "typeddict":
+            for invalid in (
+                LOCALIZED_RECORDS[0],
+                {"id": 1, "title": None},
+                {"id": 1, "title": "x", "nested": {"labels": [None]}},
+            ):
+                with pytest.raises((ValueError, msgspec.ValidationError)):
+                    converters.types(invalid)
+
+
+def test_localized_generation_rejects_unsupported_requests(tmp_path: Path) -> None:
+    """Generation fails where retrieval would, before writing any files."""
+    schema: dict[str, object] = {
+        **LOCALIZED_SCHEMA,
+        "properties": {
+            "id": {"type": "integer"},
+            "title": {"anyOf": [{"$ref": "#/$defs/Localized"}, {"type": "null"}]},
+        },
+    }
+    release = _write_localized_release(tmp_path, schema=schema)
+    output = tmp_path / "generated"
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="test") as database:
+        database.sync(release)
+        with pytest.raises(ValueError, match=r"types.*anyOf"):
+            database.generate_models(
+                output=output, formats=("msgspec",), localized=True
+            )
+        with pytest.raises(TypeError, match="localized"):
+            database.generate_models(
+                output=output,
+                formats=("msgspec",),
+                localized="de",  # pyright: ignore[reportArgumentType]
+            )
+    assert not output.exists()
 
 
 def test_submodel_names_start_with_uppercase() -> None:
