@@ -10,9 +10,27 @@
 
 <!-- changelog-begin -->
 
-## [Unreleased](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.2...dev) _RELEASE_DATE_ISO_
+## [Unreleased](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.3...dev) _RELEASE_DATE_ISO_
 
 ### Whats Changed in UNRELEASED
+
+_Overview of the changes_
+
+### Added
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
+## [v0.6.3](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.2...v0.6.3) 2026-12-28
+
+### Whats Changed in v0.6.3
 
 Added schema-guided localized reads for SQLite and file-store records, and
 generated models that match them.
