@@ -206,7 +206,7 @@ def test_generate_packages_and_convert_records(
             assert hints["quality"] == NotRequired[str | None]
             assert hints["grades"] == NotRequired[dict[str, str]]
             assert hints["states"] == NotRequired[list[int]]
-            assert not hasattr(models, "types_Status")
+            assert not hasattr(models, "Types_Status")
             assert "Literal[" not in model_source
             model_doc: str = models.TypesRecord.__doc__
             assert "Enum values:" in model_doc
@@ -233,8 +233,8 @@ def test_generate_packages_and_convert_records(
             )
         else:
             assert record.name.en == "one"
-            assert record.status is models.types_Status.active
-            assert record.states[0] is models.types_States_Item.inactive
+            assert record.status is models.Types_Status.active
+            assert record.states[0] is models.Types_States_Item.inactive
             assert record.category == "ship"
             assert record.quality is None
             assert record.note is None
@@ -480,7 +480,7 @@ def test_recursive_object_and_encoded_reference(
     }
     properties["name"] = {"$ref": "#/$defs/Caf%C3%A9"}
     parsed = SchemaParser({"types": schema}).parse()
-    model = next(model for model in parsed.models if model.name == "types_Café")
+    model = next(model for model in parsed.models if model.name == "Types_Café")
     assert model.fields[0].type.name == model.name
     source = render_models(
         parsed,
@@ -494,12 +494,44 @@ def test_recursive_object_and_encoded_reference(
     exec(  # noqa: S102 - Generated source is the subject of this test.
         compile(source, module.__name__, "exec", dont_inherit=True), module.__dict__
     )
-    model_class: Any = module.types_Café
+    model_class: Any = module.Types_Café
     child_type = get_type_hints(model_class, include_extras=True)["child"]
     assert model_class in get_args(child_type)
     if format_name == "msgspec":
         record: Any = msgspec.convert({"child": {"child": {}}}, type=model_class)
         assert isinstance(record.child.child, model_class)
+
+
+def test_submodel_names_start_with_uppercase() -> None:
+    """Dataset prefixes and definition names are capitalized in generated types."""
+    pair: dict[str, object] = {
+        "type": "object",
+        "properties": {"value": {"type": "integer"}},
+    }
+    schema = deepcopy(SCHEMA)
+    definitions = schema["$defs"]
+    properties = schema["properties"]
+    assert isinstance(definitions, dict)
+    assert isinstance(properties, dict)
+    definitions["pair"] = pair
+    properties["nested"] = {"type": "array", "items": pair}
+    other = deepcopy(SCHEMA)
+    assert isinstance(other["$defs"], dict)
+    other["$defs"]["shared"] = pair
+    third = deepcopy(other)
+
+    parsed = SchemaParser(
+        {"_dynamicTypes": schema, "groups": other, "marketGroups": third}
+    ).parse()
+
+    names = {item.name for item in (*parsed.models, *parsed.enums)}
+    assert {
+        "DynamicTypes_Pair",
+        "DynamicTypes_Nested_Item",
+        "DynamicTypes_Status",
+        "Shared",
+    } <= names
+    assert all(name[0].isupper() for name in names)
 
 
 def test_key_alias_collisions_are_rejected() -> None:
@@ -556,8 +588,8 @@ def test_common_and_dataset_models_are_separately_sorted(format_name: str) -> No
         for node in ast.parse(remaining).body
         if isinstance(node, ast.ClassDef)
     ]
-    assert common_names == ["Alpha", "Localized", "zCommon"]
-    assert {"GroupsRecord", "TypesRecord", "groups_Variant", "types_Variant"} <= set(
+    assert common_names == ["Alpha", "Localized", "ZCommon"]
+    assert {"GroupsRecord", "TypesRecord", "Groups_Variant", "Types_Variant"} <= set(
         remaining_names
     )
     assert remaining_names == sorted(
@@ -609,7 +641,7 @@ def test_literal_unicode_is_preserved_in_generated_source(
     exec(  # noqa: S102 - Generated source is the subject of this test.
         compile(source, module.__name__, "exec", dont_inherit=True), module.__dict__
     )
-    assert get_args(module.types_Note) == tuple(values)
+    assert get_args(module.Types_Note) == tuple(values)
     typed_source = render_models(
         parsed,
         "typeddict",

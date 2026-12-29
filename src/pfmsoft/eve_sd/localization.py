@@ -166,7 +166,17 @@ def _compile_node(
         _copy_node(node, compiled)
         return node
 
-    match schema.get("type"):
+    schema_type = schema.get("type")
+    if _is_json_array(schema_type):
+        if len(schema_type) == 2 and "null" in schema_type:
+            # Null values pass through unchanged, so traverse as the other type.
+            schema_type = next((item for item in schema_type if item != "null"), None)
+        elif _contains_localized_reference(schema, root, frozenset()):
+            raise LocalizationError(
+                "Localized references under a type union are unsupported."
+            )
+
+    match schema_type:
         case "object":
             raw_properties = schema.get("properties", {})
             raw_required = schema.get("required", [])

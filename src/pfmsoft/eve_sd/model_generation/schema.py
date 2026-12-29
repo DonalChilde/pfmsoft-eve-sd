@@ -92,6 +92,12 @@ _RESERVED = set(dir(builtins)) | {
 }
 
 
+def _type_name(name: str) -> str:
+    """Capitalize a dataset or definition name for use in a generated type name."""
+    stem = name.lstrip("_")
+    return f"{stem[:1].upper()}{stem[1:]}"
+
+
 def _identifier(name: str, dataset: str, path: str) -> None:
     if not name.isidentifier() or keyword.iskeyword(name) or name.startswith("__"):
         raise ValueError(f"{dataset} {path}: invalid Python identifier {name!r}.")
@@ -205,8 +211,7 @@ class SchemaParser:
         groups: dict[str, list[tuple[str, str]]] = {}
         for dataset, schema in sorted(self.schemas.items()):
             _identifier(dataset, dataset, "#")
-            stem = dataset.lstrip("_")
-            root_name = f"{stem[:1].upper()}{stem[1:]}Record"
+            root_name = f"{_type_name(dataset)}Record"
             self._reserve(root_name, f"{dataset} root", dataset, "#")
             self._reserve(f"{root_name}Key", f"{dataset} key alias", dataset, "#")
             self._roots[dataset] = root_name
@@ -227,7 +232,11 @@ class SchemaParser:
             shared = [signature for signature, count in counts.items() if count > 1]
             for dataset, signature in members:
                 is_shared = len(shared) == 1 and signature == shared[0]
-                generated = name if is_shared else f"{dataset}_{name}"
+                generated = (
+                    _type_name(name)
+                    if is_shared
+                    else f"{_type_name(dataset)}_{_type_name(name)}"
+                )
                 owner = f"shared {name}" if is_shared else f"{dataset} $defs/{name}"
                 self._reserve(generated, owner, dataset, f"#/$defs/{name}")
                 self._definitions[(dataset, name)] = generated
@@ -466,7 +475,9 @@ class SchemaParser:
 
     @staticmethod
     def _path_name(dataset: str, parts: tuple[str, ...]) -> str:
-        return "_".join((dataset, *(part[:1].upper() + part[1:] for part in parts)))
+        return "_".join(
+            (_type_name(dataset), *(part[:1].upper() + part[1:] for part in parts))
+        )
 
     def _parse_object(
         self,

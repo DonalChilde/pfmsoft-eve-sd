@@ -11,6 +11,7 @@ from pfmsoft.eve_sd import (
     SdeFileStore,
 )
 from pfmsoft.eve_sd.errors import FileStoreIntegrityError, ReleaseIntegrityError
+from pfmsoft.eve_sd.localization import prepare_localization
 from tests.pfmsoft.eve_sd.database.test_queries import (
     _write_release,  # pyright: ignore[reportPrivateUsage]
 )
@@ -304,6 +305,57 @@ def test_file_store_uses_selected_release_schema_for_reused_data(
         "labels": ["Array label"],
         "aliases": {"primary": "Alias"},
     }
+
+
+@pytest.mark.parametrize(
+    ("container", "value", "expected"),
+    [
+        (
+            {"type": ["array", "null"], "items": {"$ref": "#/$defs/Localized"}},
+            [{"en": "Title", "de": "Titel"}],
+            ["Titel"],
+        ),
+        (
+            {
+                "type": ["null", "object"],
+                "properties": {"name": {"$ref": "#/$defs/Localized"}},
+            },
+            {"name": {"en": "Title", "de": "Titel"}},
+            {"name": "Titel"},
+        ),
+    ],
+)
+def test_localization_traverses_nullable_containers(
+    container: dict[str, object], value: object, expected: object
+) -> None:
+    """Type-list nullable containers localize their contents and keep nulls."""
+    plan = prepare_localization(
+        {**LOCALIZED_SCHEMA, "properties": {"field": container}},
+        LocalizedLanguage.DE,
+    )
+
+    assert plan.apply({"field": value}, release_id="r1", dataset="types") == {
+        "field": expected
+    }
+    assert plan.apply({"field": None}, release_id="r1", dataset="types") == {
+        "field": None
+    }
+
+
+def test_localization_rejects_localized_values_in_other_type_lists() -> None:
+    """Unsupported type unions fail instead of returning unlocalized values."""
+    schema: dict[str, object] = {
+        **LOCALIZED_SCHEMA,
+        "properties": {
+            "field": {
+                "type": ["array", "string"],
+                "items": {"$ref": "#/$defs/Localized"},
+            }
+        },
+    }
+
+    with pytest.raises(ValueError, match="unsupported"):
+        prepare_localization(schema, LocalizedLanguage.DE)
 
 
 def test_localized_language_rejects_invalid_selector(tmp_path: Path) -> None:

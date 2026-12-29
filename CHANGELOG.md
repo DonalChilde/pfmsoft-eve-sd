@@ -23,6 +23,10 @@ Added schema-guided localized reads for SQLite and file-store records.
 
 ### Changed
 
+- Generated submodel, enum, and literal type names now start with an uppercase
+  letter, such as `Types_Status` instead of `types_Status`. Update code that
+  imports the old names.
+
 ### Deprecated
 
 ### Removed
