@@ -42,14 +42,23 @@ or `--from DIR`.
 | `db schema` | Show a dataset's stored schema. |
 | `db models` | Generate model packages and optionally exercise them. |
 | `db count` | Count records in a dataset. |
-| `db get` | Look up one record by its declared key. |
-| `db records` | Return ordered `[key, record]` pairs as a page. |
+| `db get` | Look up one record by its declared key, with optional localization. |
+| `db records` | Return ordered `[key, record]` pairs, with optional localization. |
 | `db rollback` | Activate an earlier retained release without removing history. |
 | `db retain` | Preview or apply retention for an inclusive release range. |
 
 See [SQLite queries](storage.md), [models](models.md), and
 [release history](operations.md#manage-release-history). Retention is a
 preview unless `--apply` is passed; coordinate it with all database queries.
+`db get` and `db records` accept `--localized` with one of `de`, `en`, `es`,
+`fr`, `ja`, `ko`, `ru`, or `zh`. Localized fields use the selected language,
+then English; fields with neither translation become `None` when optional or
+`"NotAvailable"` when required.
+
+`db models` and `store models` accept `--localized` as an on/off flag to
+generate [localized models](models.md#generate-localized-models). With
+`--exercise` and `--localized`, `--exercise-language` selects the language to
+exercise; the default is `en`.
 
 ## File store: `store`
 

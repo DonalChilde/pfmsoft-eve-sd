@@ -44,7 +44,8 @@ Generation refuses existing generated files unless `--overwrite` is supplied.
 Unsupported schema constructs or naming collisions stop generation before
 writing; a filesystem error during writing can leave some files changed. An
 exercise failure preserves generated packages and a diagnostic
-`model-exercise.json` when the report completes. Review it before retrying.
+`model-exercise.json` (`model-exercise-localized.json` for localized models)
+when the report completes. Review it before retrying.
 Unexpected worker failures may prevent a completed report. See
 [model generation and exercise](models.md).
 

@@ -158,6 +158,11 @@ def get_schema(
     return schema.raw
 
 
+def resolve_release_id(database: SdeDatabase, release: str | None) -> str:
+    """Resolve and return the release ID selected by a record-read operation."""
+    return _resolve_release_id(database.connection, release)
+
+
 def count(
     database: SdeDatabase,
     dataset: str,
