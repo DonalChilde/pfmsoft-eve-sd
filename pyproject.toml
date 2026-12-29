@@ -1,6 +1,6 @@
 [project]
 name = "pfmsoft-eve-sd"
-version = "0.6.2"
+version = "0.6.3"
 description = "A CLI and API for Eve Online Static Data downloading and use."
 readme = "README.md"
 authors = [{ name = "Chad Lowe", email = "pfmsoft.dev@gmail.com" }]
@@ -44,6 +44,10 @@ dev = [
     "zensical>=0.1.6",
 ]
 
+
+[tool.ty.environment]
+# Also resolves imports for files with PEP 723 script headers, such as snippet tests.
+python = ".venv"
 
 [tool.pytest.ini_options]
 pythonpath = "src"

@@ -12,6 +12,9 @@ from typer.testing import CliRunner
 from pfmsoft.eve_sd.cli.main_typer import app
 from pfmsoft.eve_sd.file_store import SdeFileStore
 from tests.pfmsoft.eve_sd.database.test_queries import _write_release  # pyright: ignore[reportPrivateUsage]
+from tests.pfmsoft.eve_sd.test_localization import (
+    _write_localized_release,  # pyright: ignore[reportPrivateUsage]
+)
 
 runner = CliRunner()
 SCHEMA: dict[str, object] = {
@@ -306,6 +309,31 @@ def test_store_models_generates_without_exercise(tmp_path: Path) -> None:
     assert "already exists" in repeated.stderr
     overwritten = runner.invoke(app, [*args, "--overwrite"])
     assert overwritten.exit_code == 0, overwritten.output
+
+
+def test_store_models_generates_localized_models(tmp_path: Path) -> None:
+    """The localized flag writes localized packages for a file store."""
+    store = SdeFileStore.init(tmp_path / "store", tenant="test")
+    store.sync(_write_localized_release(tmp_path))
+    output = tmp_path / "generated"
+
+    result = runner.invoke(
+        app,
+        [
+            "store",
+            "models",
+            "--store",
+            str(store.path),
+            "--to",
+            str(output),
+            "--format",
+            "dataclass",
+            "--localized",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert (output / "eve_sde_dataclass_localized" / "models.py").is_file()
 
 
 def test_store_models_exercises_selected_dataset(tmp_path: Path) -> None:

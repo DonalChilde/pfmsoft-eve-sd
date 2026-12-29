@@ -43,6 +43,7 @@ from pfmsoft.eve_sd.factories import (
     open_sde_database,
 )
 from pfmsoft.eve_sd.file_store import SdeFileStore
+from pfmsoft.eve_sd.localization import LocalizedLanguage
 from pfmsoft.eve_sd.metadata import parse_record_schema, parse_release_manifest
 from pfmsoft.eve_sd.model_generation import (
     FileStoreExerciseSource,
@@ -90,6 +91,7 @@ __all__ = [
     "IncompatibleSchemaError",
     "InvalidRecordKeyError",
     "KeyType",
+    "LocalizedLanguage",
     "ManifestError",
     "ModelExerciseError",
     "ModelExerciseFailure",

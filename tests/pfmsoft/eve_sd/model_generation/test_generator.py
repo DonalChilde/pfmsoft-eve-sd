@@ -13,10 +13,15 @@ from typing import Any, NotRequired, cast, get_args, get_type_hints
 import msgspec
 import pytest
 
-from pfmsoft.eve_sd import SdeDatabase
+from pfmsoft.eve_sd import ModelFormat, SdeDatabase
 from pfmsoft.eve_sd.model_generation.render import render_converters, render_models
 from pfmsoft.eve_sd.model_generation.schema import SchemaParser
 from tests.pfmsoft.eve_sd.database.test_queries import _write_release  # pyright: ignore[reportPrivateUsage]
+from tests.pfmsoft.eve_sd.test_localization import (
+    LOCALIZED_RECORDS,
+    LOCALIZED_SCHEMA,
+    _write_localized_release,  # pyright: ignore[reportPrivateUsage]
+)
 
 
 def test_generation_package_owns_public_types() -> None:
@@ -206,7 +211,7 @@ def test_generate_packages_and_convert_records(
             assert hints["quality"] == NotRequired[str | None]
             assert hints["grades"] == NotRequired[dict[str, str]]
             assert hints["states"] == NotRequired[list[int]]
-            assert not hasattr(models, "types_Status")
+            assert not hasattr(models, "Types_Status")
             assert "Literal[" not in model_source
             model_doc: str = models.TypesRecord.__doc__
             assert "Enum values:" in model_doc
@@ -233,8 +238,8 @@ def test_generate_packages_and_convert_records(
             )
         else:
             assert record.name.en == "one"
-            assert record.status is models.types_Status.active
-            assert record.states[0] is models.types_States_Item.inactive
+            assert record.status is models.Types_Status.active
+            assert record.states[0] is models.Types_States_Item.inactive
             assert record.category == "ship"
             assert record.quality is None
             assert record.note is None
@@ -480,7 +485,7 @@ def test_recursive_object_and_encoded_reference(
     }
     properties["name"] = {"$ref": "#/$defs/Caf%C3%A9"}
     parsed = SchemaParser({"types": schema}).parse()
-    model = next(model for model in parsed.models if model.name == "types_Café")
+    model = next(model for model in parsed.models if model.name == "Types_Café")
     assert model.fields[0].type.name == model.name
     source = render_models(
         parsed,
@@ -494,12 +499,117 @@ def test_recursive_object_and_encoded_reference(
     exec(  # noqa: S102 - Generated source is the subject of this test.
         compile(source, module.__name__, "exec", dont_inherit=True), module.__dict__
     )
-    model_class: Any = module.types_Café
+    model_class: Any = module.Types_Café
     child_type = get_type_hints(model_class, include_extras=True)["child"]
     assert model_class in get_args(child_type)
     if format_name == "msgspec":
         record: Any = msgspec.convert({"child": {"child": {}}}, type=model_class)
         assert isinstance(record.child.child, model_class)
+
+
+@pytest.mark.parametrize("format_name", ["typeddict", "dataclass", "msgspec"])
+def test_localized_models_match_localized_records(
+    format_name: ModelFormat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Localized packages coexist with default ones and use string annotations."""
+    release = _write_localized_release(tmp_path)
+    output = tmp_path / "generated"
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="test") as database:
+        database.sync(release)
+        raw_result = database.generate_models(output=output, formats=(format_name,))
+        raw_files = {path: path.read_bytes() for path in raw_result.files}
+        result = database.generate_models(
+            output=output, formats=(format_name,), localized=True
+        )
+        package = f"eve_sde_{format_name}_localized"
+        assert {path.parent.name for path in result.files} == {package}
+        assert {path: path.read_bytes() for path in raw_files} == raw_files
+        source = (output / package / "models.py").read_text(encoding="utf-8")
+        assert "Types_Localized" not in source
+
+        monkeypatch.setattr(sys, "path", [str(output), *sys.path])
+        models: Any = importlib.import_module(f"{package}.models")
+        converters: Any = importlib.import_module(f"{package}.converters")
+        root = get_type_hints(models.TypesRecord, include_extras=True)
+        nested = get_type_hints(models.Types_Container, include_extras=True)
+        assert root["title"] is str
+        optional = root["subtitle"]
+        if format_name == "typeddict":
+            (optional,) = get_args(optional)
+        assert {str, types.NoneType} <= set(get_args(optional))
+        assert list[str] in (nested["labels"], *get_args(nested["labels"]))
+        assert dict[str, str] in (nested["aliases"], *get_args(nested["aliases"]))
+
+        records = database.get_records(
+            "types", localized="de", converter=converters.types
+        )
+        assert len(records) == 3
+        if format_name != "typeddict":
+            for invalid in (
+                LOCALIZED_RECORDS[0],
+                {"id": 1, "title": None},
+                {"id": 1, "title": "x", "nested": {"labels": [None]}},
+            ):
+                with pytest.raises((ValueError, msgspec.ValidationError)):
+                    converters.types(invalid)
+
+
+def test_localized_generation_rejects_unsupported_requests(tmp_path: Path) -> None:
+    """Generation fails where retrieval would, before writing any files."""
+    schema: dict[str, object] = {
+        **LOCALIZED_SCHEMA,
+        "properties": {
+            "id": {"type": "integer"},
+            "title": {"anyOf": [{"$ref": "#/$defs/Localized"}, {"type": "null"}]},
+        },
+    }
+    release = _write_localized_release(tmp_path, schema=schema)
+    output = tmp_path / "generated"
+    with SdeDatabase.init(tmp_path / "sde.db", tenant="test") as database:
+        database.sync(release)
+        with pytest.raises(ValueError, match=r"types.*anyOf"):
+            database.generate_models(
+                output=output, formats=("msgspec",), localized=True
+            )
+        with pytest.raises(TypeError, match="localized"):
+            database.generate_models(
+                output=output,
+                formats=("msgspec",),
+                localized=cast(bool, "de"),
+            )
+    assert not output.exists()
+
+
+def test_submodel_names_start_with_uppercase() -> None:
+    """Dataset prefixes and definition names are capitalized in generated types."""
+    pair: dict[str, object] = {
+        "type": "object",
+        "properties": {"value": {"type": "integer"}},
+    }
+    schema = deepcopy(SCHEMA)
+    definitions = schema["$defs"]
+    properties = schema["properties"]
+    assert isinstance(definitions, dict)
+    assert isinstance(properties, dict)
+    definitions["pair"] = pair
+    properties["nested"] = {"type": "array", "items": pair}
+    other = deepcopy(SCHEMA)
+    assert isinstance(other["$defs"], dict)
+    other["$defs"]["shared"] = pair
+    third = deepcopy(other)
+
+    parsed = SchemaParser(
+        {"_dynamicTypes": schema, "groups": other, "marketGroups": third}
+    ).parse()
+
+    names = {item.name for item in (*parsed.models, *parsed.enums)}
+    assert {
+        "DynamicTypes_Pair",
+        "DynamicTypes_Nested_Item",
+        "DynamicTypes_Status",
+        "Shared",
+    } <= names
+    assert all(name[0].isupper() for name in names)
 
 
 def test_key_alias_collisions_are_rejected() -> None:
@@ -556,8 +666,8 @@ def test_common_and_dataset_models_are_separately_sorted(format_name: str) -> No
         for node in ast.parse(remaining).body
         if isinstance(node, ast.ClassDef)
     ]
-    assert common_names == ["Alpha", "Localized", "zCommon"]
-    assert {"GroupsRecord", "TypesRecord", "groups_Variant", "types_Variant"} <= set(
+    assert common_names == ["Alpha", "Localized", "ZCommon"]
+    assert {"GroupsRecord", "TypesRecord", "Groups_Variant", "Types_Variant"} <= set(
         remaining_names
     )
     assert remaining_names == sorted(
@@ -609,7 +719,7 @@ def test_literal_unicode_is_preserved_in_generated_source(
     exec(  # noqa: S102 - Generated source is the subject of this test.
         compile(source, module.__name__, "exec", dont_inherit=True), module.__dict__
     )
-    assert get_args(module.types_Note) == tuple(values)
+    assert get_args(module.Types_Note) == tuple(values)
     typed_source = render_models(
         parsed,
         "typeddict",

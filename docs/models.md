@@ -26,7 +26,7 @@ eve-sd store models --store ./data/sde-store --to ./generated \
 Select one or more formats; repeat `--dataset` to select datasets or omit it
 for all datasets. Use `--release RELEASE_ID` for a retained historical release.
 The JSON result lists generated files. Existing generated files are protected
-unless `--overwrite` is supplied. In version 0.6.2 and source revisions
+unless `--overwrite` is supplied. In version 0.6.2 or later and source revisions
 containing the overwrite fix, overwriting stages and replaces generated files
 individually. Existing regular file permissions are preserved, and replacing a
 symbolic or hard link does not modify its target. Generation refuses symbolic
@@ -101,12 +101,49 @@ Python 3.15 `sentinel("MISSING")` that serializers must handle, including in
 nested objects. Number fields use `int | float`; integer formats `int32` and
 `int64` do not enforce ranges.
 
+## Generate localized models
+
+Localized models match records read with a selected language, such as
+`db.get_record("types", 34, localized="fr")`. The default models match raw
+records. Add `--localized` to the CLI, or `localized=True` to `generate_models`:
+
+```bash
+eve-sd db models --db ./data/sde.db --to ./generated \
+  --format msgspec --localized
+```
+
+Each format produces an `eve_sde_FORMAT_localized` package. It can share an
+output directory with the raw package. One localized package works for every
+language. Pass its converter with the same `localized` argument:
+
+```python
+from pathlib import Path
+
+from eve_sde_msgspec_localized import converters
+from pfmsoft.eve_sd import SdeDatabase
+
+with SdeDatabase.open(Path("./data/sde.db")) as db:
+    record = db.get_record("types", 34, localized="fr", converter=converters.types)
+```
+
+Localized schema positions have these types:
+
+| Position                    | Type                                                        |
+| --------------------------- | ----------------------------------------------------------- |
+| Required property           | `str`                                                       |
+| Optional property           | `str \| None`, and the format can also represent omission   |
+| Array item or mapping value | `str`                                                       |
+
+The `dataclass` and `msgspec` converters reject raw Localized objects. The
+`typeddict` converter does not check values. Generation rejects schemas that
+localized retrieval does not support, such as Localized inside `anyOf`.
+
 ## Exercise generated models
 
 Optionally retrieve and check every record after generating models:
 The following examples assume a fresh output directory; if you already
 generated files at that path, choose another directory. Alternatively, if the
-installed version is 0.6.2 or the source revision contains the overwrite fix,
+installed version is 0.6.2 or later or the source revision contains the overwrite fix,
 check what will be replaced before explicitly passing `--overwrite`.
 
 ```bash
@@ -157,6 +194,15 @@ version, while file-store reports include recorded dataset hashes. It is also
 saved as `model-exercise.json` in the output root, outside the generated
 packages. Existing reports follow `--overwrite` protection, including preflight
 refusal before changing generated files. Report writing is atomic.
+The report has `schema_version` 3 and a `localized` field, which is `null` for
+raw models.
+
+Exercising localized models reads every record with one language. The default
+is `en`. Select another with `--exercise-language fr`, which requires
+`--exercise` and `--localized`, or with `ModelExerciseOptions(language="fr")`.
+Both timed reads include localization. The report records the language and is
+saved as `model-exercise-localized.json`.
+
 Without exercising, no worker is started, no records are read, and both exercise
 result fields are `None`.
 

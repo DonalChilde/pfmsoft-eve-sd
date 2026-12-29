@@ -10,7 +10,7 @@
 
 <!-- changelog-begin -->
 
-## [Unreleased](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.2...dev) _RELEASE_DATE_ISO_
+## [Unreleased](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.3...dev) _RELEASE_DATE_ISO_
 
 ### Whats Changed in UNRELEASED
 
@@ -19,6 +19,37 @@ _Overview of the changes_
 ### Added
 
 ### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
+## [v0.6.3](https://github.com/DonalChilde/pfmsoft-eve-sd/compare/v0.6.2...v0.6.3) 2026-12-28
+
+### Whats Changed in v0.6.3
+
+Added schema-guided localized reads for SQLite and file-store records, and
+generated models that match them.
+
+### Added
+
+- Added language selection to SQLite record queries, file-store iteration, and
+  the `db get` and `db records` commands.
+- Added localized model generation through `generate_models(localized=True)`
+  and the `--localized` option of `db models` and `store models`. Exercising
+  these models can select a language with `--exercise-language`.
+
+### Changed
+
+- Model exercise reports now use `schema_version` 3 and include a `localized`
+  field.
+- Generated submodel, enum, and literal type names now start with an uppercase
+  letter, such as `Types_Status` instead of `types_Status`. Update code that
+  imports the old names.
 
 ### Deprecated
 
